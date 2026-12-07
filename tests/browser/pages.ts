@@ -327,6 +327,25 @@ __iv.make(document.getElementById("sc-host"), "closed", shadowStyles("sc-"));
 </script>`,
       q.has("dark"),
     ),
+  // Preview (task 4): neighbors, overlaps, a released icon over a photo, roots and a frame to focus.
+  preview: () =>
+    page(
+      `<style>.box { position: relative; display: inline-block; vertical-align: top; margin: 4px; }
+#bgphoto { width: 300px; height: 200px; background: url(/img?w=300&h=200); }
+#hero2 { width: 300px; height: 150px; background: url(/img?w=300&h=150); }
+#onbg, #icon2 { position: absolute; left: 20px; top: 20px; margin: 0; }
+#overlay { position: absolute; inset: 0; }</style>`,
+      `<p>${img("a", 200, 150)} ${img("b", 200, 150)} <a id="link" href="#">${img("linked", 200, 150)}</a>
+<video id="vid" width="160" height="120" poster="/img?w=160&h=120"></video></p>
+<p><span id="bgphoto" class="box" data-bg>${img("onbg", 100, 80)}</span>
+<span id="wrap" class="box">${img("under", 200, 150)}<span id="overlay"></span></span>
+<span id="hero2" class="box" data-bg><img id="icon2" src="/img?w=20&h=20&c=ffa500"></span></p>
+<p><span id="po-host"></span> <span id="pc-host"></span> <input id="field"> <iframe id="frame" srcdoc="<input id=inner>" width="200" height="60"></iframe></p>
+<script>
+__iv.make(document.getElementById("po-host"), "open", '<img id="po-img" src="/img?w=200&h=150">');
+__iv.make(document.getElementById("pc-host"), "closed", '<img id="pc-img" src="/img?w=200&h=150">');
+</script>`,
+    ),
   "shadow-frames": (_q, port) =>
     page(
       "",

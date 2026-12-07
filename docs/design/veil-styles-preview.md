@@ -130,27 +130,29 @@ No manifest change, no main-world change, no new permission or resource.
 
 ## Slow tests
 
-New file tests/browser/styles.test.ts; tasks 2, 7 and 3 scenarios run unchanged. The test pages' indicator (tests/browser/pages.ts) learns the styles: a hidden img or video computes either with the pixels moved out or with a blur at least the chosen radius and `clip-path: border-box`; a hidden background part either with `background-size: 0px 0px` or a blur. A page MutationObserver on the html element and a page animation-frame loop check every marked element against it, so a style change is checked in the microtask after the extension's write and in every frame after it.
+New files tests/browser/styles.test.ts and tests/browser/preview.test.ts, on the synthetic pages `styles` and `preview`; tasks 2, 7 and 3 scenarios run unchanged. The test pages' indicator (tests/browser/pages.ts) learns the styles: a hidden img or video computes either with the pixels moved out or with a blur at least the chosen radius and `clip-path: border-box`; a hidden background part either with `background-size: 0px 0px` or a blur. While a scenario turns on sweeping, a page MutationObserver on the html element and a page animation-frame loop check every marked element against it, so a style change is checked in the microtask after the extension's write and in every frame after it. The previewed element is left out of these checks; the preview scenarios check it themselves.
 
 Styles:
 
-1. Each style × img, video (poster), background part (bare `div`, `::before` with empty content, element with text): hidden by the computed checks, no red pixels except under blur, layout box unchanged against the same page with hiding off.
-2. Before the settings arrive the html element has no style attribute and media computes with the icon, with blur stored; once read, blur applies.
+1. Each style × img, input[type=image], video (poster), background part (bare `div`, `::before` with empty content, element with text): hidden by the computed checks; no red pixels except under blur, where red shows inside the blurred boxes and none within 12 px around them; every layout box equal to the same page's with hiding off.
+2. With blur stored, the first page script sees no style attribute and the icon (the stored settings arrive in a later task than the parser's first one); once read, blur applies.
 3. A change of style, blurPx and solidColor from the service worker reaches an open tab; the indicator logs no element shown during icon → blur → solid → icon.
 4. Shadow roots: img and a background part in an open and a closed root take each style.
-5. The page removing the style attribute or rewriting the html style attribute has it set back before the next frame.
+5. The page removing the style attribute, rewriting the html style attribute or overwriting a value has it set back before the next frame, keeping the page's own declarations.
+6. A blurred bare element given a text child computes unblurred with the icon in the page's MutationObserver callback that follows the change; emptied again, it is blurred again.
 
 Preview (keys by Playwright's keyboard, pointer by its mouse):
 
-6. Alt held and the pointer moved over an image: that image only is shown (red pixels inside it, none in the neighbor); key released: hidden in the next frame.
-7. Pointer moved to the neighbor: the first is hidden, the neighbor shown; moved to empty space: nothing shown.
-8. Window blur by focusing an iframe, and a dispatched `visibilitychange` (a headless tab never becomes hidden): hidden.
-9. Keydown of the key with the pointer resting on an image shows nothing; a mousemove event dispatched by the page with `altKey: true` shows nothing.
-10. Another key pressed while previewing ends it.
-11. Overlaps: an image inside a link, an image over a background photo, a transparent overlay above an image: the image is previewed; a released icon above a hero: the hero.
-12. Shadow roots: an image in an open and a closed root is previewed alone.
-13. ctrl and shift as previewKey; Alt then does nothing.
-14. A page forging or cloning `data-imageveil-preview` has it removed.
+7. Alt held and the pointer moved over an image: that image only is shown (red pixels inside it, none in the neighbor); key released: hidden in the next frame.
+8. Pointer moved to the neighbor: the first is hidden, the neighbor shown; moved to empty space: nothing shown.
+9. Window blur by focusing an iframe, after which moves do not start a preview until focus returns; a dispatched `visibilitychange` (a headless tab never becomes hidden); a pointer move reported without the key, as after a keyup that went elsewhere: hidden.
+10. Keydown of the key with the pointer resting on an image shows nothing; a mousemove event dispatched by the page with `altKey: true` shows nothing.
+11. Another key pressed while previewing ends it.
+12. Overlaps: an image inside a link, an image over a background photo, a transparent overlay above an image: the image is previewed; the photo's element where no image covers it; a released icon above a hero: the hero; a video.
+13. Shadow roots: an image in an open and a closed root is previewed alone.
+14. Under blur, the previewed image computes unblurred with its own object-position and no transition, its neighbor stays blurred; a previewed background photo paints at its own size without the icon.
+15. ctrl and shift as previewKey; Alt then does nothing.
+16. A page forging or cloning `data-imageveil-preview` has it removed before the page's own MutationObserver sees it.
 
 ## Unit tests
 
