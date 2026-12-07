@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, cssBoxSize, sameMode, sheetFirst, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, OFF, PENDING, cssBoxSize, pickPreview, sameMode, sameStyle, sheetFirst, styleFor, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
+import hidingCss from "./content.css?raw";
 
 describe("classify", () => {
   it.each([
@@ -263,5 +264,147 @@ describe("bgTokens", () => {
 
   it("lists each part on its own", () => {
     expect(bgTokens(parts({ self: image({ width: 300, height: 200 }), before: gradient, after: image({ width: 12, height: 12 }) }), on(48))).toBe("icon-self shown-before shown-after");
+  });
+
+  const bare = (size: PartInfo["size"], plain = false): PartInfo => ({ kind: "image", size, plain, bare: true });
+
+  it("blurs bare hidden parts under blur and keeps the icon on the others", () => {
+    const big = { width: 300, height: 200 };
+    expect(bgTokens(parts({ self: bare(big), before: image(big), after: bare(big) }), on(48), "blur")).toBe("blur-self icon-before blur-after");
+    expect(bgTokens(parts({ self: bare(undefined) }), on(null), "blur")).toBe("blur-self");
+  });
+
+  it("changes nothing else under blur", () => {
+    expect(bgTokens(parts({ self: bare({ width: 10, height: 10 }) }), on(48), "blur")).toBe("shown-self");
+    expect(bgTokens(parts({ self: bare(undefined) }), on(48), "blur")).toBe("");
+    expect(bgTokens(parts({ self: bare({ width: 300, height: 200 }, true) }), on(48), "blur")).toBe("");
+    expect(bgTokens(parts({ self: bare({ width: 300, height: 200 }) }), PENDING, "blur")).toBe("");
+    expect(bgTokens(parts({ self: bare({ width: 300, height: 200 }) }), OFF, "blur")).toBe("");
+  });
+
+  it.each(["brokenIcon", "solid"] as const)("draws the icon token on bare parts under %s", (style) => {
+    expect(bgTokens(parts({ self: bare({ width: 300, height: 200 }) }), on(48), style)).toBe("icon-self");
+  });
+});
+
+describe("styleFor", () => {
+  it("takes each style and its values", () => {
+    for (const style of ["brokenIcon", "blur", "solid"] as const) {
+      expect(styleFor({ ...DEFAULT_SETTINGS, style, blurPx: 7, solidColor: "#123456" })).toEqual({ style, blurPx: 7, solidColor: "#123456" });
+    }
+  });
+
+  it("compares every field", () => {
+    const base = styleFor(DEFAULT_SETTINGS);
+    expect(sameStyle(base, { ...base })).toBe(true);
+    expect(sameStyle(base, { ...base, style: "solid" })).toBe(false);
+    expect(sameStyle(base, { ...base, blurPx: 21 })).toBe(false);
+    expect(sameStyle(base, { ...base, solidColor: "#000000" })).toBe(false);
+  });
+});
+
+describe("isBare", () => {
+  const node = (nodeType: number, nodeValue: string | null = null) => ({ nodeType, nodeValue });
+
+  it("counts no children, white space and comments as bare", () => {
+    expect(isBare("div", [])).toBe(true);
+    expect(isBare("span", [node(3, " \n\t "), node(8, "comment"), node(3, "")])).toBe(true);
+  });
+
+  it("counts an element child or text as content", () => {
+    expect(isBare("div", [node(3, " "), node(1)])).toBe(false);
+    expect(isBare("div", [node(3, " a ")])).toBe(false);
+    expect(isBare("div", [node(4, "x")])).toBe(false);
+  });
+
+  it("counts form controls, drawings and embedded documents as content without children", () => {
+    for (const name of ["input", "textarea", "select", "canvas", "iframe", "frame", "object", "embed", "fencedframe", "img", "video", "audio", "meter", "progress"]) expect(isBare(name, [])).toBe(false);
+    expect(isBare("button", [])).toBe(true);
+  });
+});
+
+describe("hasCustomProperty", () => {
+  it("finds a custom property other than the excepted ones", () => {
+    const ours = new Set(["--imageveil-blur", "--imageveil-solid"]);
+    expect(hasCustomProperty(["overflow", "--imageveil-blur", "--imageveil-solid"], ours)).toBe(false);
+    expect(hasCustomProperty(["--imageveil-blur", "--page-gap"], ours)).toBe(true);
+    expect(hasCustomProperty(["--imageveil-blur"], new Set())).toBe(true);
+    expect(hasCustomProperty([], ours)).toBe(false);
+  });
+});
+
+describe("hasHiddenImage", () => {
+  const none: PartInfo = { kind: "none", size: undefined, plain: false };
+  const image: PartInfo = { kind: "image", size: undefined, plain: false };
+  const gradient: PartInfo = { kind: "gradient", size: undefined, plain: false };
+
+  it("finds an image part that is not released", () => {
+    expect(hasHiddenImage({ self: image, before: none, after: none }, "icon-self")).toBe(true);
+    expect(hasHiddenImage({ self: none, before: image, after: none }, "")).toBe(true);
+    expect(hasHiddenImage({ self: image, before: none, after: image }, "shown-self blur-after")).toBe(true);
+  });
+
+  it("ignores released images and gradients", () => {
+    expect(hasHiddenImage({ self: image, before: gradient, after: none }, "shown-self shown-before")).toBe(false);
+    expect(hasHiddenImage({ self: none, before: none, after: none }, "")).toBe(false);
+  });
+});
+
+describe("pickPreview", () => {
+  const hidden = (item: string) => item.startsWith("h");
+  const noRoot = () => null;
+
+  it("takes the first hidden item in hit-test order", () => {
+    expect(pickPreview(["text", "h1", "h2"], noRoot, hidden)).toBe("h1");
+  });
+
+  it("takes what a host's root holds before the host itself", () => {
+    expect(pickPreview(["host", "h2"], (item) => (item === "host" ? "hInner" : null), hidden)).toBe("hInner");
+    expect(pickPreview(["hHost", "h2"], () => null, hidden)).toBe("hHost");
+  });
+
+  it("gives null when nothing is hidden", () => {
+    expect(pickPreview(["a", "b"], noRoot, hidden)).toBeNull();
+    expect(pickPreview([], noRoot, hidden)).toBeNull();
+  });
+});
+
+describe("preview keys", () => {
+  const state = (altKey: boolean, ctrlKey: boolean, shiftKey: boolean) => ({ altKey, ctrlKey, shiftKey });
+
+  it.each([
+    ["alt", state(true, false, false), true],
+    ["alt", state(false, true, true), false],
+    ["ctrl", state(false, true, false), true],
+    ["ctrl", state(true, false, true), false],
+    ["shift", state(false, false, true), true],
+    ["shift", state(true, true, false), false],
+  ] as const)("%s held in %j → %s", (key, event, held) => {
+    expect(modifierHeld(event, key)).toBe(held);
+  });
+
+  it("names each key as KeyboardEvent.key does", () => {
+    expect(isPreviewKey("Alt", "alt")).toBe(true);
+    expect(isPreviewKey("Control", "ctrl")).toBe(true);
+    expect(isPreviewKey("Shift", "shift")).toBe(true);
+    expect(isPreviewKey("Alt", "shift")).toBe(false);
+    expect(isPreviewKey("a", "alt")).toBe(false);
+  });
+
+  it("knows the elements that take keyboard focus away from the document", () => {
+    for (const name of ["iframe", "frame", "object", "embed", "fencedframe"]) expect(isFrameName(name)).toBe(true);
+    for (const name of ["img", "div", "a", ""]) expect(isFrameName(name)).toBe(false);
+  });
+});
+// A missing custom property falls back to these, so they must say what the defaults say.
+describe("content.css fallbacks", () => {
+  it("use the default blur radius and solid color", () => {
+    const blur = [...hidingCss.matchAll(/var\(--imageveil-blur,\s*([^)]*)\)/g)].map((match) => match[1]);
+    const solid = [...hidingCss.matchAll(/var\(--imageveil-solid,\s*([^)]*)\)/g)].map((match) => match[1]);
+    expect(blur.length).toBeGreaterThan(0);
+    expect(solid.length).toBeGreaterThan(0);
+    expect(new Set(blur)).toEqual(new Set([`${DEFAULT_SETTINGS.blurPx}px`]));
+    expect(new Set(solid)).toEqual(new Set([DEFAULT_SETTINGS.solidColor]));
+    expect(hidingCss).not.toMatch(/var\(--imageveil-[a-z-]+\)/);
   });
 });

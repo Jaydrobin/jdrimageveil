@@ -23,7 +23,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   enabled: true,
   style: "brokenIcon",
   blurPx: 20,
-  solidColor: "#9e9e9e",
+  solidColor: "#808080",
   backgroundColor: "#eeeeee",
   iconExemption: true,
   iconMaxPx: 48,

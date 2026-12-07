@@ -22,6 +22,12 @@ describe("readStored", () => {
     expect(readStored(undefined)).toEqual({ ...DEFAULTS, status: "empty" });
   });
 
+  it("keeps a solid color stored under the earlier default", () => {
+    const read = readStored(validV1({ settings: { ...DEFAULT_SETTINGS, solidColor: "#9e9e9e" } }));
+    expect(read.status).toBe("ok");
+    expect(read.settings.solidColor).toBe("#9e9e9e");
+  });
+
   it("keeps hiding on with no exceptions by default", () => {
     expect(DEFAULT_SETTINGS.enabled).toBe(true);
     expect(readStored(undefined).exceptions).toEqual([]);

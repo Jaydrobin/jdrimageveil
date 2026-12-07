@@ -280,3 +280,37 @@ export async function waitBgTokens(scope: Scope, id: string, has: string, presen
 export async function blinks(scope: Scope): Promise<string[]> {
   return scope.evaluate(() => (window as unknown as { __iv: { blinks: string[] } }).__iv.blinks);
 }
+
+export const STYLE_ATTR = "data-imageveil-style";
+export const PREVIEW = "data-imageveil-preview";
+
+// Computed values of an element or its pseudo-element, also inside watched roots, with its tokens.
+export async function computed(scope: Scope, id: string, properties: string[], part: "" | "::before" | "::after" = ""): Promise<Record<string, string>> {
+  return scope.evaluate(
+    ([elementId, pseudo, names, attr]) => {
+      const element = (window as unknown as DeepWindow).__iv.find(elementId as string);
+      if (element === null) throw new Error(`missing #${elementId}`);
+      const style = getComputedStyle(element, (pseudo as string) || null);
+      const values: Record<string, string> = { tokens: element.getAttribute(attr as string) ?? "" };
+      for (const name of names as string[]) values[name] = style.getPropertyValue(name);
+      return values;
+    },
+    [id, part, properties, BG] as const,
+  );
+}
+
+// The html element's style attribute: null for the broken-image icon.
+export async function waitStyle(scope: Scope, style: string | null): Promise<void> {
+  await scope.waitForFunction(([attr, want]) => document.documentElement.getAttribute(attr as string) === want, [STYLE_ATTR, style] as const);
+}
+
+export async function setSweeping(scope: Scope, on: boolean, blur = 20): Promise<void> {
+  await scope.evaluate(
+    ([sweeping, radius]) => {
+      const iv = (window as unknown as { __iv: { sweeping: boolean; blur: number } }).__iv;
+      iv.sweeping = sweeping as boolean;
+      iv.blur = radius as number;
+    },
+    [on, blur] as const,
+  );
+}

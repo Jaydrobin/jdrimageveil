@@ -89,7 +89,7 @@
 (미정)으로 남은 값은 그 값이 처음 필요한 작업이 채운다.
 
 - 화면 확인의 기본 폭·테마: 1280x800, 밝은 테마(tests/browser/harness.ts의 viewport).
-- 화소 비교 도구: Playwright 스크린샷을 페이지 canvas에서 풀어 쓴다(tests/browser/harness.ts). 지금은 색으로 화소를 센다. 두 스크린샷을 비교하는 첫 작업이 그 비교를 거기에 더한다.
+- 화소 비교 도구: Playwright 스크린샷을 페이지 canvas에서 풀어 쓴다. tests/browser/harness.ts는 상자 안의 화소를 색으로 세고, tools/repro/compare-screens.mjs는 같은 합성 페이지를 두 압축 해제 빌드로 찍어 화면마다 다른 화소의 수와 그 경계 상자를 보고한다.
 - 재현·측정 도구의 자리: tools/repro/ (src/ 밖이므로 빌드에 들어가지 않는다)
 - 이 저장소의 성능 기준: 아직 없다. "성능 측정" 절의 웹 화면 기본값을 쓴다.
 - 빠른 시험 전체의 시간 예산: 모두 합쳐 20초.

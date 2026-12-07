@@ -89,7 +89,7 @@ The starting point for setting the checking scope and completion criteria that f
 Values still marked (TBD) are filled by the first task that needs them.
 
 - Default width and theme for screen checks: 1280x800, light (the viewport in tests/browser/harness.ts).
-- Pixel comparison tool: Playwright screenshots decoded in a page canvas (tests/browser/harness.ts). It counts pixels by color today; the first task that compares two screenshots adds the comparison there.
+- Pixel comparison tool: Playwright screenshots decoded in a page canvas. tests/browser/harness.ts counts pixels by color inside boxes; tools/repro/compare-screens.mjs shoots the same synthetic pages with two unpacked builds and reports the count and bounding box of differing pixels per screen.
 - Location of reproduction and measurement tools: tools/repro/ (outside src/, so never part of the build)
 - Performance standard of this repository: none yet; the web-screen defaults in "Performance measurement" apply.
 - Time budget for all fast tests: 20 seconds in total.

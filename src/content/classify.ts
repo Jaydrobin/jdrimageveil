@@ -1,5 +1,5 @@
 import { compileExceptions } from "../storage/exceptions";
-import type { Snapshot } from "../storage/schema";
+import type { HidingStyle, PreviewKey, Settings, Snapshot } from "../storage/schema";
 
 export type Mode = { kind: "pending" } | { kind: "off" } | { kind: "on"; maxPx: number | null };
 
@@ -134,12 +134,14 @@ export interface PartInfo {
   size: Size | null | undefined;
   // No icon: an inline box would cut it into line fragments; on html or body it would tint the page.
   plain: boolean;
+  // No content of its own (D-035): a filter on the part blurs only its background and moves nothing.
+  bare?: boolean;
 }
 
-// The value of data-imageveil-bg (D-030 to D-032). A gradient is released in every mode but off;
+// The value of data-imageveil-bg (D-030 to D-032, D-035). A gradient is released in every mode but off;
 // under a size limit an image waits hidden without the icon until it is measured, so a sprite never
-// shows the icon.
-export function bgTokens(parts: Readonly<Record<Part, PartInfo>>, mode: Mode): string {
+// shows the icon. Under blur a bare part is blurred where another part shows the icon.
+export function bgTokens(parts: Readonly<Record<Part, PartInfo>>, mode: Mode, style: HidingStyle = "brokenIcon"): string {
   if (mode.kind === "off") return "";
   const tokens: string[] = [];
   for (const part of PARTS) {
@@ -148,7 +150,86 @@ export function bgTokens(parts: Readonly<Record<Part, PartInfo>>, mode: Mode): s
     if (kind !== "image" || mode.kind !== "on") continue;
     if (mode.maxPx !== null && size === undefined) continue;
     if (mode.maxPx !== null && size && classify(size.width, size.height, mode.maxPx)) tokens.push(`shown-${part}`);
-    else if (!plain) tokens.push(`icon-${part}`);
+    else if (!plain) tokens.push(`${style === "blur" && parts[part].bare === true ? "blur" : "icon"}-${part}`);
   }
   return tokens.join(" ");
+}
+
+export interface StyleView {
+  style: HidingStyle;
+  blurPx: number;
+  solidColor: string;
+}
+
+export function styleFor(settings: Settings): StyleView {
+  return { style: settings.style, blurPx: settings.blurPx, solidColor: settings.solidColor };
+}
+
+export function sameStyle(a: StyleView, b: StyleView): boolean {
+  return a.style === b.style && a.blurPx === b.blurPx && a.solidColor === b.solidColor;
+}
+
+export interface ChildLike {
+  readonly nodeType: number;
+  readonly nodeValue: string | null;
+}
+
+// These draw content of their own that is not in their child nodes: a value, a drawing or a document.
+const OWN_CONTENT = new Set(["audio", "canvas", "embed", "fencedframe", "frame", "iframe", "img", "input", "meter", "object", "progress", "select", "textarea", "video"]);
+
+// Element children or text other than white space are content a filter would blur with the background.
+export function isBare(localName: string, nodes: Iterable<ChildLike>): boolean {
+  if (OWN_CONTENT.has(localName)) return false;
+  for (const node of nodes) {
+    if (node.nodeType === 1) return false;
+    if ((node.nodeType === 3 || node.nodeType === 4) && /\S/.test(node.nodeValue ?? "")) return false;
+  }
+  return true;
+}
+
+// A custom property inherits, so a change to one in an inline style can restyle every descendant.
+export function hasCustomProperty(names: Iterable<string>, except: ReadonlySet<string>): boolean {
+  for (const name of names) if (name.startsWith("--") && !except.has(name)) return true;
+  return false;
+}
+
+// Whether a part with an image background is still hidden; only those make the element worth previewing.
+export function hasHiddenImage(parts: Readonly<Record<Part, PartInfo>>, tokens: string): boolean {
+  const list = tokens.split(" ");
+  return PARTS.some((part) => parts[part].kind === "image" && !list.includes(`shown-${part}`));
+}
+
+// The first item in hit-test order that shows something hidden; descend looks inside a shadow root the
+// item hosts, whose content the outer list only reports as the host.
+export function pickPreview<T>(list: Iterable<T>, descend: (item: T) => T | null, hidden: (item: T) => boolean): T | null {
+  for (const item of list) {
+    const inner = descend(item);
+    if (inner !== null) return inner;
+    if (hidden(item)) return item;
+  }
+  return null;
+}
+
+export interface ModifierState {
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+export function modifierHeld(event: ModifierState, key: PreviewKey): boolean {
+  return key === "alt" ? event.altKey : key === "ctrl" ? event.ctrlKey : event.shiftKey;
+}
+
+const MODIFIER_NAMES: Record<PreviewKey, string> = { alt: "Alt", ctrl: "Control", shift: "Shift" };
+
+// KeyboardEvent.key of the preview key; macOS reports Option as Alt.
+export function isPreviewKey(key: string, previewKey: PreviewKey): boolean {
+  return key === MODIFIER_NAMES[previewKey];
+}
+
+// Keyboard events go to a frame inside these when it has focus, not to this document.
+const FRAME_NAMES = new Set(["iframe", "frame", "object", "embed", "fencedframe"]);
+
+export function isFrameName(localName: string): boolean {
+  return FRAME_NAMES.has(localName);
 }

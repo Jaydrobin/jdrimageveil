@@ -13,7 +13,7 @@ It is for its author and a few colleagues who work in desktop Chrome where passe
 - Automatic hiding: with no action from the user, on every website, regular images (img, picture), CSS background images and videos (video and its thumbnail) appear hidden.
 - No early exposure: hiding starts as the page begins to render and only small icons are released as exceptions, so that a large image showing for an instant is kept to a minimum.
 - Automatic exemption of small UI icons: small icons in menus and buttons, and logos, are not hidden. The size limit for the exemption and whether the exemption is used are changed in the settings.
-- Hiding style: broken-image icon (the default), blur or solid fill, with adjustable blur strength and solid and background colors.
+- Hiding style: broken-image icon (the default), blur or solid fill, with adjustable blur strength and solid color.
 - Deliberate preview: an image is shown clearly for a moment only while a chosen modifier key is held and the pointer is over it (Alt + hover).
 - Exception sites (allowlist): the domains of sites that need no hiding, such as in-house work tools, are added and removed with one click in the popup.
 - Instant pause: from the popup or a keyboard shortcut, hiding is turned off and on at once, either everywhere or for the current tab.
@@ -76,7 +76,7 @@ The task that checks a source writes the findings in its design doc and puts tha
 | 2 | Hide first and release small icons | Risky | 1 | local check | done |
 | 7 | Hide media inside shadow roots | Risky | 2 | local check | done |
 | 3 | Hide CSS background images | Risky | 2 | local check | done |
-| 4 | Hiding styles and Alt preview | Risky | 3 | local check | planned |
+| 4 | Hiding styles and Alt preview | Risky | 3 | local check | done |
 | 5 | Popup, options, pause and shortcuts | Risky | 2 (can run alongside 3 and 4) | local check | planned |
 | 6 | Settings backup and first-release wrap-up | Risky | 1 to 5, 7 | local check | planned |
 
@@ -92,6 +92,6 @@ The task that checks a source writes the findings in its design doc and puts tha
 - 2: A content script hides img, picture and video with its poster from document_start (D-008), releases small icons under the configured size limit, and leaves exception sites and the globally-off state unhidden. Decides which inline svg counts as complex (D-009). As the first task that changes page behavior, it chooses the browser test tool as a decision entry and fills the slow-test lines of AGENTS.md section 10.
 - 7: Hides img and video inside open and closed shadow roots, including roots attached after their host is inserted, with the size rule of task 2 (D-026).
 - 3: Hides CSS background images, including those set or changed after load.
-- 4: Adds the blur and solid-fill styles next to the broken-image icon, blur strength, solid and background colors, and the preview that shows one image while the chosen modifier key is held over it.
+- 4: Adds the blur and solid-fill styles next to the broken-image icon, with blur strength and solid color, and the preview that shows one image while the chosen modifier key is held over it.
 - 5: Popup with one-click add and remove of the current site's domain, global and current-tab pause, a keyboard shortcut for pause, and the options page. The options page gets controls for the settings that exist when task 5 merges; a task that merges later and adds a setting adds its control.
 - 6: Exports and imports all settings and the exception list as one versioned JSON file. Wraps up the first release: installation instructions for colleagues and a check of every first-release feature together in a local Chrome.

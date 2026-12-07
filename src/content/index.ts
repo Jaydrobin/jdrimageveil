@@ -1,6 +1,6 @@
 import { defaultStore } from "../storage/store";
-import type { Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hidingTopUrl, modeFor, OFF, PARTS, PENDING, sameMode, sheetFirst, type Mode, type Part, type PartInfo, type Size } from "./classify";
+import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
+import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
@@ -10,9 +10,17 @@ const SHOWN = "data-imageveil-shown";
 const OFF_ATTR = "data-imageveil-off";
 const RELEASABLE = 'img, input[type="image"]';
 const BG = "data-imageveil-bg";
+const STYLE_ATTR = "data-imageveil-style";
+const BLUR_VAR = "--imageveil-blur";
+const SOLID_VAR = "--imageveil-solid";
+const OUR_VARS: ReadonlySet<string> = new Set([BLUR_VAR, SOLID_VAR]);
+const NO_VARS: ReadonlySet<string> = new Set();
+const PREVIEW = "data-imageveil-preview";
 
 const topUrl = hidingTopUrl(window);
 let mode: Mode = PENDING;
+// Until the settings are read the html element has no data-imageveil-style: the static rule's icon.
+let look: StyleView = styleFor(DEFAULT_SETTINGS);
 let shown = new WeakSet<Element>();
 
 function setShown(element: Element, release: boolean): void {
@@ -28,13 +36,35 @@ function syncMarker(element: Element): void {
   else element.removeAttribute(SHOWN);
 }
 
+// The off attribute, the style attribute and the style's values live on the html element, where the
+// page can change them; each is written only when it differs, so setting one back records no change.
 function syncRoot(): void {
   const root = document.documentElement;
   if (root === null) return;
   const off = mode.kind === "off";
-  if (off === root.hasAttribute(OFF_ATTR)) return;
-  if (off) root.setAttribute(OFF_ATTR, "");
-  else root.removeAttribute(OFF_ATTR);
+  if (off !== root.hasAttribute(OFF_ATTR)) {
+    if (off) root.setAttribute(OFF_ATTR, "");
+    else root.removeAttribute(OFF_ATTR);
+  }
+  const name = look.style === "brokenIcon" ? null : look.style;
+  if (root.getAttribute(STYLE_ATTR) !== name) {
+    if (name === null) root.removeAttribute(STYLE_ATTR);
+    else root.setAttribute(STYLE_ATTR, name);
+  }
+  // An XML document's root element may have no inline style; the fallbacks in content.css then apply.
+  const declarations = (root as Partial<ElementCSSInlineStyle>).style;
+  if (declarations === undefined) return;
+  // Both values stay whatever the style: a changed inherited value restyles every element of the
+  // page, so a style switch must change only the attribute.
+  syncVar(declarations, BLUR_VAR, `${look.blurPx}px`);
+  syncVar(declarations, SOLID_VAR, look.solidColor);
+}
+
+// important, so no page rule on html can change a value the rules inherit.
+function syncVar(declarations: CSSStyleDeclaration, property: string, value: string): void {
+  if (declarations.getPropertyValue(property) !== value || declarations.getPropertyPriority(property) !== "important") {
+    declarations.setProperty(property, value, "important");
+  }
 }
 
 function observing(): boolean {
@@ -116,7 +146,7 @@ let observeRound = 0;
 const BG_BOX: ResizeObserverOptions = { box: "border-box" };
 const SVG_NS = "http://www.w3.org/2000/svg";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-const NO_PART: PartInfo = { kind: "none", size: undefined, plain: false };
+const NO_PART: PartInfo = { kind: "none", size: undefined, plain: false, bare: false };
 
 function sheetCount(): number {
   return document.styleSheets.length + document.adoptedStyleSheets.length;
@@ -150,16 +180,20 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   // Kept while the element has no background of its own, for one it gets later without a size change.
   if (measured !== undefined) self.size = entrySize(measured, zoom);
   const info: Record<Part, PartInfo> = { self, before: NO_PART, after: NO_PART };
+  // A filter on the element would blur its pseudo-elements and become their containing block (D-035).
+  let pseudoBox = false;
   if (element.namespaceURI === HTML_NS) {
     for (const part of ["before", "after"] as const) {
       const pseudo = getComputedStyle(element, `::${part}`);
       // Without content the pseudo-element has no box, whatever its background says.
       if (pseudo.content === "none" || pseudo.content === "normal") continue;
+      pseudoBox = true;
       const kind = backgroundKind(pseudo.backgroundImage);
       if (kind === "none") continue;
-      info[part] = { kind, size: measured === undefined ? old?.info[part].size : cssBoxSize(pseudo, zoom), plain: inline(pseudo.display) };
+      info[part] = { kind, size: measured === undefined ? old?.info[part].size : cssBoxSize(pseudo, zoom), plain: inline(pseudo.display), bare: pseudo.content === '""' };
     }
   }
+  self.bare = !pseudoBox && !hostsRoot(element) && isBare(element.localName, element.childNodes);
   if (PARTS.every((part) => info[part].kind === "none")) {
     if (old !== undefined) {
       bgState.delete(element);
@@ -170,7 +204,7 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   }
   const state = old ?? { info, tokens: "", round: -1 };
   state.info = info;
-  state.tokens = bgTokens(info, mode);
+  state.tokens = bgTokens(info, mode, look.style);
   bgState.set(element, state);
   writeBg(element, state.tokens);
   // Pseudo-element sizes are read only where layout is clean, and they can change while the
@@ -195,7 +229,7 @@ function remeasureBg(element: Element, state: BgState, entry: ResizeObserverEntr
   for (const part of ["before", "after"] as const) {
     if (info[part].kind !== "none") info[part] = { ...info[part], size: cssBoxSize(getComputedStyle(element, `::${part}`), zoom) };
   }
-  state.tokens = bgTokens(info, mode);
+  state.tokens = bgTokens(info, mode, look.style);
   writeBg(element, state.tokens);
 }
 
@@ -418,6 +452,11 @@ function registerHost(host: Element): ShadowRoot | null {
   return root ?? null;
 }
 
+// A shadow root's content is the host's own content, though no child node holds it.
+function hostsRoot(element: Element): boolean {
+  return element instanceof HTMLElement && Boolean(chrome.dom.openOrClosedShadowRoot(element));
+}
+
 // Selectors in page styles can depend on any attribute, so all of them are observed.
 const OBSERVE_TREE: MutationObserverInit = { childList: true, subtree: true, attributes: true };
 
@@ -430,15 +469,24 @@ function registerRoot(root: ShadowRoot): void {
   root.addEventListener(ROOT_EVENT, onRootEvent);
   listenForBackgrounds(root);
   for (const element of root.querySelectorAll(RELEASABLE)) added(element);
+  // A copy carried in by HTML text or a cloned root, which no mutation reports.
+  for (const element of root.querySelectorAll(`[${PREVIEW}]`)) syncPreview(element);
   // Declarative roots nested in this one, and roots attached in it before it was found.
   for (const element of root.querySelectorAll("*")) checkHost(element);
   queueWork(root);
+  // The root's content would be blurred with the host's background from the next paint (D-035).
+  if (bgState.get(root.host)?.tokens.includes("blur-self") === true) {
+    urgentElements.add(root.host);
+    classifyUrgent();
+  }
 }
 
-// A released part that the page changes could now hold a large photo, so the changed element itself
-// is classified at the end of the MutationObserver callback rather than left for a frame.
+// A released part that the page changes could now hold a large photo, and a blurred one could now
+// have a ::before or ::after box, so the changed element itself is classified at the end of the
+// MutationObserver callback rather than left for a frame.
 function classifySoon(element: Element): void {
-  if (bgState.get(element)?.tokens.includes("shown-") === true) urgentElements.add(element);
+  const tokens = bgState.get(element)?.tokens;
+  if (tokens !== undefined && (tokens.includes("shown-") || tokens.includes("blur-"))) urgentElements.add(element);
 }
 
 const urgentElements = new Set<Element>();
@@ -561,15 +609,22 @@ const mutationObserver = new MutationObserver((records) => {
         if (inDocument) last = node;
       }
       for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
-    } else if (record.attributeName === OFF_ATTR && record.target === document.documentElement) {
+      if (mode.kind !== "off") contentChanged(record.target);
+    } else if ((record.attributeName === OFF_ATTR || record.attributeName === STYLE_ATTR) && record.target === document.documentElement) {
       syncRoot();
     } else if (record.attributeName === SHOWN) {
       syncMarker(record.target as Element);
     } else if (record.attributeName === BG) {
       syncBg(record.target as Element);
-    } else if (mode.kind !== "off") {
-      foreign = true;
-      changedAttribute(record.target as Element, record.attributeName);
+    } else if (record.attributeName === PREVIEW) {
+      syncPreview(record.target as Element);
+    } else {
+      // The page rewriting html's style attribute can drop the style's values.
+      if (record.attributeName === "style" && record.target === document.documentElement) syncRoot();
+      if (mode.kind !== "off") {
+        foreign = true;
+        changedAttribute(record.target as Element, record.attributeName);
+      }
     }
   }
   if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
@@ -587,11 +642,13 @@ function isSheetOwner(node: Node): boolean {
 }
 
 function addedForBackgrounds(element: Element, covered: boolean): void {
+  // A copy carried in by cloneNode or HTML text is not a preview.
+  if (element.hasAttribute(PREVIEW)) syncPreview(element);
   if (mode.kind !== "off") {
     if (!covered) queueWork(element);
     classifySoon(element);
     // The parser adds elements one by one, before their children: most have nothing below them yet.
-    const owns = element.firstElementChild === null ? isSheetOwner(element) : element.querySelector("style, link") !== null || isSheetOwner(element);
+    const owns = element.firstElementChild === null ? isSheetOwner(element) : scanAdded(element) || isSheetOwner(element);
     if (owns) queueRescan(element.getRootNode());
   } else {
     // A copied attribute is not ours.
@@ -600,12 +657,40 @@ function addedForBackgrounds(element: Element, covered: boolean): void {
   }
 }
 
+// One walk of an added subtree finds the stylesheets in it and copies of the preview attribute.
+function scanAdded(element: Element): boolean {
+  let owns = false;
+  for (const inner of element.querySelectorAll(`style, link, [${PREVIEW}]`)) {
+    if (isSheetOwner(inner)) owns = true;
+    if (inner.hasAttribute(PREVIEW)) syncPreview(inner);
+  }
+  return owns;
+}
+
+// Children added or removed decide whether the element's own background may be blurred (D-035). A
+// blurred element that gets content is classified before any paint, so the content is never blurred
+// with it and the filter never holds a containing block for it.
+function contentChanged(target: Node): void {
+  if (target.nodeType !== Node.ELEMENT_NODE) return;
+  const state = bgState.get(target as Element);
+  if (state === undefined || state.info.self.kind !== "image") return;
+  if (state.tokens.includes("blur-self")) urgentElements.add(target as Element);
+  else queueWork(target as Element, false);
+}
+
 // An inline style reaches descendants only through custom properties; other attributes can match
 // selectors for the element's descendants and for the roots they host.
 function changedAttribute(element: Element, name: string | null): void {
   if (isSheetOwner(element)) queueRescan(element.getRootNode());
-  queueWork(element, name !== "style" || (element.getAttribute("style") ?? "").includes("--"));
+  queueWork(element, name !== "style" || pageVars(element));
   classifySoon(element);
+}
+
+// The style's own values on html reach no page rule, so they never call for a deep rescan.
+function pageVars(element: Element): boolean {
+  const declarations = (element as Partial<ElementCSSInlineStyle>).style;
+  if (declarations === undefined) return (element.getAttribute("style") ?? "").includes("--");
+  return hasCustomProperty(declarations, element === document.documentElement ? OUR_VARS : NO_VARS);
 }
 
 if (tracking) {
@@ -621,7 +706,8 @@ if (tracking) {
     });
   });
 }
-// The html element can carry the off attribute in the page's markup, which no mutation reports.
+// The html element can carry the off or style attribute, or style values, in the page's markup, which no
+// mutation reports.
 syncRoot();
 
 function setMode(next: Mode): void {
@@ -642,6 +728,8 @@ function setMode(next: Mode): void {
   roots.forEach((root) => scopes.push(root));
   for (const scope of scopes) {
     for (const element of scope.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
+    // Copies that came in while hiding was off, when added nodes are not searched.
+    for (const element of scope.querySelectorAll(`[${PREVIEW}]`)) syncPreview(element);
     if (observing()) for (const element of scope.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
     // A rescan spreads over frames, so parts already classified get their tokens for the new mode at
     // once from what was read before: a released sprite must not stay released past a lower limit.
@@ -652,7 +740,7 @@ function setMode(next: Mode): void {
         element.removeAttribute(BG);
         continue;
       }
-      state.tokens = bgTokens(state.info, mode);
+      state.tokens = bgTokens(state.info, mode, look.style);
       writeBg(element, state.tokens);
       if (mode.kind !== "off") observeBg(element, state);
     }
@@ -660,11 +748,175 @@ function setMode(next: Mode): void {
   if (mode.kind !== "off") rescanAll();
 }
 
+// Preview (D-038, D-039): while the preview key is held, the topmost hidden element under the pointer
+// is shown, with its ::before and ::after. Only a pointer move starts it, so a shortcut or Alt+Tab with
+// the pointer resting on an image shows nothing; and only in the frame that gets the keyboard, so the
+// keyup that ends it cannot go to another frame. Every way out of it ends it, from any source.
+let previewKey: PreviewKey | null = null;
+let previewed: Element | null = null;
+let pointer: { x: number; y: number } | null = null;
+let previewFrame = false;
+// An ended preview keeps the attribute as "end" through one rendered frame: the hiding rules apply
+// again while the rule that keeps transitions off still holds, so no page transition starts on the
+// way back into hiding. The value is whether the element has been through an animation frame.
+const ending = new Map<Element, boolean>();
+let endingFrame = false;
+
+function setPreview(next: Element | null): void {
+  if (previewed === next) return;
+  const old = previewed;
+  previewed = next;
+  if (old !== null) {
+    ending.set(old, false);
+    syncPreview(old);
+    requestEndingFrame();
+  }
+  if (next === null) return;
+  ending.delete(next);
+  syncPreview(next);
+  requestPreviewFrame();
+}
+
+function syncPreview(element: Element): void {
+  const want = element === previewed ? "" : ending.has(element) ? "end" : null;
+  if (element.getAttribute(PREVIEW) === want) return;
+  if (want === null) element.removeAttribute(PREVIEW);
+  else element.setAttribute(PREVIEW, want);
+}
+
+function requestEndingFrame(): void {
+  if (endingFrame) return;
+  endingFrame = true;
+  requestAnimationFrame(() => {
+    endingFrame = false;
+    for (const [element, aged] of ending) {
+      if (!aged) {
+        ending.set(element, true);
+        continue;
+      }
+      ending.delete(element);
+      syncPreview(element);
+    }
+    if (ending.size > 0) requestEndingFrame();
+  });
+}
+
+function endPreview(): void {
+  setPreview(null);
+}
+
+// Keyboard events go to the focused frame; a frame element holding focus takes them from this document.
+function keyboardHere(): boolean {
+  if (!document.hasFocus()) return false;
+  let active = document.activeElement;
+  for (let inner = active === null ? null : hostRoots.get(active)?.activeElement; inner; inner = hostRoots.get(inner)?.activeElement) active = inner;
+  return active === null || !isFrameName(active.localName);
+}
+
+// html and body carry the page's own background, behind everything.
+function previewable(element: Element): boolean {
+  if (element === document.documentElement || element === document.body) return false;
+  if (element.matches(RELEASABLE)) return !shown.has(element);
+  if (element.localName === "video") return true;
+  const state = bgState.get(element);
+  return state !== undefined && hasHiddenImage(state.info, state.tokens);
+}
+
+// The document sees a shadow root's content as its host, so a registered root is searched itself.
+function pickAt(x: number, y: number): Element | null {
+  const pick = (scope: Document | ShadowRoot): Element | null =>
+    pickPreview(
+      scope.elementsFromPoint(x, y).filter((element) => element.getRootNode() === scope),
+      (element) => {
+        const root = hostRoots.get(element);
+        return root === undefined ? null : pick(root);
+      },
+      previewable,
+    );
+  return pick(document);
+}
+
+// Scrolling, a carousel or a removed element changes what is under a resting pointer; each frame
+// picks again before it paints.
+function requestPreviewFrame(): void {
+  if (previewFrame) return;
+  previewFrame = true;
+  requestAnimationFrame(() => {
+    previewFrame = false;
+    if (previewed === null) return;
+    if (pointer === null || previewKey === null || !keyboardHere()) return endPreview();
+    setPreview(pickAt(pointer.x, pointer.y));
+    if (previewed !== null) requestPreviewFrame();
+  });
+}
+
+function onPointerMove(event: MouseEvent): void {
+  if (previewKey === null) return;
+  if (!modifierHeld(event, previewKey)) return endPreview();
+  // Events a page script dispatches never show anything.
+  if (!event.isTrusted) return;
+  pointer = { x: event.clientX, y: event.clientY };
+  if (!keyboardHere()) return endPreview();
+  setPreview(pickAt(pointer.x, pointer.y));
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (previewed !== null && (previewKey === null || !isPreviewKey(event.key, previewKey))) endPreview();
+}
+
+function onKeyUp(event: KeyboardEvent): void {
+  if (previewed !== null && (previewKey === null || !modifierHeld(event, previewKey))) endPreview();
+}
+
+function onPointerOut(event: MouseEvent): void {
+  if (event.relatedTarget !== null) return;
+  pointer = null;
+  endPreview();
+}
+
+if (tracking) {
+  const options = { capture: true, passive: true };
+  addEventListener("mousemove", onPointerMove, options);
+  addEventListener("keydown", onKeyDown, options);
+  addEventListener("keyup", onKeyUp, options);
+  // Not in the capture phase, where the blur of every focused element in the page would pass too.
+  addEventListener("blur", (event) => {
+    if (event.target === window) endPreview();
+  });
+  document.addEventListener("mouseout", onPointerOut, options);
+  document.addEventListener("visibilitychange", endPreview, options);
+}
+
+// The attribute, the values and every background token change in one run, so the page's next style
+// recalculation sees the new style whole: no frame shows a part that neither style hides (D-008).
+function setStyle(next: StyleView): void {
+  if (sameStyle(look, next)) return;
+  const blurChanged = (look.style === "blur") !== (next.style === "blur");
+  look = next;
+  syncRoot();
+  if (!blurChanged || mode.kind === "off") return;
+  const scopes: ParentNode[] = [document];
+  roots.forEach((root) => scopes.push(root));
+  for (const scope of scopes) {
+    for (const element of scope.querySelectorAll(`[${BG}]`)) {
+      const state = bgState.get(element);
+      if (state === undefined) continue;
+      state.tokens = bgTokens(state.info, mode, look.style);
+      writeBg(element, state.tokens);
+    }
+  }
+}
+
 if (topUrl === null) {
   setMode(OFF);
 } else {
   const store = defaultStore();
-  const apply = (snapshot: Snapshot) => setMode(modeFor(snapshot, topUrl));
+  const apply = (snapshot: Snapshot) => {
+    endPreview();
+    setStyle(styleFor(snapshot.settings));
+    setMode(modeFor(snapshot, topUrl));
+    previewKey = mode.kind === "on" ? snapshot.settings.previewKey : null;
+  };
   let unwatch = store.watch(apply);
   // Change events may not reach a page while it sits in the back/forward cache.
   addEventListener("pageshow", (event) => {

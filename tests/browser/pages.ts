@@ -7,13 +7,26 @@ export const HIDDEN_POSITION = "-100000px -100000px";
 // callbacks run after ours in the same rendering step, before paint: anything it records as large
 // and not hidden would have been painted.
 const INDICATOR = `<script>
-window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new URLSearchParams(location.search).has("nocheck") };
+window.__iv = { first: null, violations: [], seen: {}, limit: 48, blur: 20, check: !new URLSearchParams(location.search).has("nocheck") };
 (() => {
   const HIDDEN = ${JSON.stringify(HIDDEN_POSITION)};
+  // Blur counts as hidden at the radius the test expects or more, clipped to the box (task 4).
+  const blurred = (cs) => {
+    const m = /blur\\(([\\d.]+)px\\)/.exec(cs.filter);
+    return m !== null && Number(m[1]) >= __iv.blur && cs.clipPath === "border-box";
+  };
+  const mediaHidden = (t, cs) => (cs.objectPosition === HIDDEN || blurred(cs)) && !t.hasAttribute("data-imageveil-shown");
+  // The previewed element is shown on purpose; the preview scenarios check it on their own.
+  const previewed = (t) => t.getAttribute("data-imageveil-preview") === "";
   const probe = document.createElement("img");
   probe.width = 10; probe.height = 10;
   document.documentElement.appendChild(probe);
-  __iv.first = { hidden: getComputedStyle(probe).objectPosition === HIDDEN, shown: probe.hasAttribute("data-imageveil-shown") };
+  const firstStyle = getComputedStyle(probe);
+  __iv.first = { hidden: firstStyle.objectPosition === HIDDEN, shown: probe.hasAttribute("data-imageveil-shown") };
+  __iv.firstLook = {
+    style: document.documentElement.getAttribute("data-imageveil-style"),
+    icon: firstStyle.backgroundImage.startsWith('url("data:image/svg+xml'),
+  };
   probe.remove();
   const ro = new ResizeObserver((entries) => {
     for (const e of entries) {
@@ -22,8 +35,7 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
       // A detached element paints nothing and has no computed style.
       if (!__iv.check || !t.isConnected) continue;
       const small = t.tagName !== "VIDEO" && w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
-      const hidden = getComputedStyle(t).objectPosition === HIDDEN && !t.hasAttribute("data-imageveil-shown");
-      if (!small && !hidden) __iv.violations.push({ id: t.id, w, h });
+      if (!small && !previewed(t) && !mediaHidden(t, getComputedStyle(t))) __iv.violations.push({ id: t.id, w, h });
     }
   });
   const sel = 'img, input[type="image"], video';
@@ -36,8 +48,8 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
     ? [px(cs.width), px(cs.height)]
     : [px(cs.width) + px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth),
        px(cs.height) + px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth)];
-  __iv.checkBg = (t, box) => {
-    if (!__iv.check || !t.isConnected) return;
+  __iv.checkBg = (t, box, source) => {
+    if (!__iv.check || !t.isConnected || previewed(t)) return;
     for (const part of ["", "::before", "::after"]) {
       const cs = getComputedStyle(t, part || null);
       if (part && (cs.content === "none" || cs.content === "normal")) continue;
@@ -45,8 +57,8 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
       let [w, h] = part ? cssBox(cs) : box ? [box.inlineSize, box.blockSize] : [t.getBoundingClientRect().width, t.getBoundingClientRect().height];
       if (Number.isNaN(w) || Number.isNaN(h)) w = h = Infinity;
       const small = w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
-      const hidden = cs.backgroundSize.split(",").every((size) => size.trim() === "0px 0px");
-      if (!small && !hidden) __iv.violations.push({ id: t.id + part, w, h });
+      const hidden = cs.backgroundSize.split(",").every((size) => size.trim() === "0px 0px") || blurred(cs);
+      if (!small && !hidden) __iv.violations.push(source ? { id: t.id + part, w, h, source } : { id: t.id + part, w, h });
       if (small && hidden && t.hasAttribute("data-sprite")) __iv.blinks.push(t.id + part);
     }
   };
@@ -83,6 +95,27 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
     mo.observe(root, { childList: true, subtree: true });
     for (const n of root.children) visit(n);
   };
+  // Style changes change no size, so ResizeObserver says nothing about them. While sweeping, every
+  // media and data-bg element is checked whenever the html element's attributes change (a microtask
+  // after the extension's write, before paint) and in every animation frame.
+  __iv.sweeping = false;
+  __iv.sweep = (source) => {
+    const scopes = [document, ...__iv.roots];
+    for (const scope of scopes) {
+      for (const t of scope.querySelectorAll(sel)) {
+        const r = t.getBoundingClientRect(), w = r.width, h = r.height;
+        const small = t.tagName !== "VIDEO" && w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
+        if (!small && !previewed(t) && !mediaHidden(t, getComputedStyle(t))) __iv.violations.push({ id: t.id, w, h, source });
+      }
+      for (const t of scope.querySelectorAll("[data-bg]")) __iv.checkBg(t, undefined, source);
+    }
+  };
+  new MutationObserver(() => { if (__iv.sweeping) __iv.sweep("attribute"); }).observe(document.documentElement, { attributes: true });
+  const frame = () => {
+    if (__iv.sweeping) __iv.sweep("frame");
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
   __iv.find = (id) => {
     const found = document.getElementById(id);
     if (found) return found;
@@ -279,6 +312,40 @@ __iv.make(document.getElementById("bo-host"), "open", shadowBg("bo-"));
 __iv.make(document.getElementById("bc-host"), "closed", shadowBg("bc-"));
 </script>`,
     ),
+  // Hiding styles (task 4): every kind once, and the same in an open and a closed root.
+  styles: (q) =>
+    page(
+      `<style>${STYLE_CSS}</style>`,
+      `<p><img id="icon" src="/img?w=20&h=20&c=ffa500"> ${img("photo", 200, 150)} <input id="input" type="image" src="/img?w=120&h=90" alt="">
+<video id="poster" width="160" height="120" poster="/img?w=160&h=120"></video></p>
+<p><div id="thumb" class="thumb" data-bg></div> <div id="card" class="card" data-bg>Card</div> <div id="hero" class="hero" data-bg>Headline over a photo</div></p>
+<div id="so-host"></div><div id="sc-host"></div>
+<script>
+const shadowStyles = (p) => \`<style>${STYLE_CSS}</style><img id="\${p}photo" src="/img?w=200&h=150"><div id="\${p}thumb" class="thumb" data-bg></div>\`;
+__iv.make(document.getElementById("so-host"), "open", shadowStyles("so-"));
+__iv.make(document.getElementById("sc-host"), "closed", shadowStyles("sc-"));
+</script>`,
+      q.has("dark"),
+    ),
+  // Preview (task 4): neighbors, overlaps, a released icon over a photo, roots and a frame to focus.
+  preview: () =>
+    page(
+      `<style>.box { position: relative; display: inline-block; vertical-align: top; margin: 4px; }
+#bgphoto { width: 300px; height: 200px; background: url(/img?w=300&h=200); }
+#hero2 { width: 300px; height: 150px; background: url(/img?w=300&h=150); }
+#onbg, #icon2 { position: absolute; left: 20px; top: 20px; margin: 0; }
+#overlay { position: absolute; inset: 0; }</style>`,
+      `<p>${img("a", 200, 150)} ${img("b", 200, 150)} <a id="link" href="#">${img("linked", 200, 150)}</a>
+<video id="vid" width="160" height="120" poster="/img?w=160&h=120"></video></p>
+<p><span id="bgphoto" class="box" data-bg>${img("onbg", 100, 80)}</span>
+<span id="wrap" class="box">${img("under", 200, 150)}<span id="overlay"></span></span>
+<span id="hero2" class="box" data-bg><img id="icon2" src="/img?w=20&h=20&c=ffa500"></span></p>
+<p><span id="po-host"></span> <span id="pc-host"></span> <input id="field"> <iframe id="frame" srcdoc="<input id=inner>" width="200" height="60"></iframe></p>
+<script>
+__iv.make(document.getElementById("po-host"), "open", '<img id="po-img" src="/img?w=200&h=150">');
+__iv.make(document.getElementById("pc-host"), "closed", '<img id="pc-img" src="/img?w=200&h=150">');
+</script>`,
+    ),
   "shadow-frames": (_q, port) =>
     page(
       "",
@@ -290,6 +357,14 @@ __iv.make(document.getElementById("bc-host"), "closed", shadowBg("bc-"));
 function shadowKinds(prefix: string): string {
   return `<img id="${prefix}img" src="/img?w=200&h=150"><picture><source srcset="/img?w=200&h=150"><img id="${prefix}pic" src="/img?w=10&h=10&c=0000ff"></picture><input id="${prefix}input" type="image" src="/img?w=120&h=90" alt=""><video id="${prefix}poster" width="160" height="120" poster="/img?w=160&h=120"></video>`;
 }
+
+// thumb: a bare element; card: a bare ::before over a card with text; hero: text over its own photo.
+const STYLE_CSS = `.thumb, .card, .hero { display: inline-block; vertical-align: top; margin: 4px; }
+.thumb { width: 200px; height: 150px; background: url(/img?w=200&h=150); }
+.card { position: relative; width: 240px; height: 150px; }
+.card::before { content: ""; position: absolute; inset: 0; background: url(/img?w=240&h=150); }
+.hero { width: 300px; height: 150px; background: #112233 url(/img?w=300&h=150); color: #fff; }
+.boxed::before { content: ""; position: absolute; }`;
 
 // Keeps its ElementInternals, so the page and the indicator can reach a closed declarative root.
 const DSD = `<script>customElements.define("x-dsd", class extends HTMLElement { constructor() { super(); this._internals = this.attachInternals(); } });</script>`;
