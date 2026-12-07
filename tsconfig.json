@@ -10,8 +10,9 @@
     "noImplicitOverride": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tools/**/*.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "tools/**/*.ts", "vitest.config.ts"]
 }

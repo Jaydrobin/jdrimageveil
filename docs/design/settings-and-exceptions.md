@@ -168,8 +168,8 @@ Each commit passes the fast tests and machine checks.
 1. This design doc.
 2. Decision entries in docs/decisions.md for the choices in this doc.
 3. src/storage/exceptions.ts and its tests.
-4. src/storage/schema.ts, the schema-v1 fixture and their tests.
-5. tests/fakes/chrome-storage.ts, src/storage/store.ts and its tests, tsconfig.json.
+4. src/storage/schema.ts, the schema-v1 fixture, their tests, and tsconfig.json (JSON imports, tests/).
+5. tests/fakes/chrome-storage.ts, src/storage/store.ts and its tests.
 6. tools/check_code.py gate check, AGENTS.md section 12 line and its translation.
 7. docs/roadmap.md: task 1 row done, Findings column pointing to this doc.
 
