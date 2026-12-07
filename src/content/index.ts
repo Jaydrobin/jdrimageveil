@@ -955,12 +955,17 @@ if (topUrl === null) {
   };
   const askPause = () => {
     const query: PauseQuery = { type: "pause?", topUrl };
-    chrome.runtime.sendMessage(query).then(
-      (answer: unknown) => {
-        if (isPauseState(answer)) notePause(answer);
-      },
-      () => undefined,
-    );
+    // A script left behind by a reloaded extension throws here instead of rejecting.
+    try {
+      chrome.runtime.sendMessage(query).then(
+        (answer: unknown) => {
+          if (isPauseState(answer)) notePause(answer);
+        },
+        () => undefined,
+      );
+    } catch {
+      // Hiding stays as the settings say.
+    }
   };
   chrome.runtime.onMessage.addListener((message: unknown) => {
     if (isPauseNotice(message)) notePause(message);
