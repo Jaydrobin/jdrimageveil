@@ -53,8 +53,13 @@ const resizeObserver = new ResizeObserver((entries) => {
   inResize = true;
   try {
     // A stylesheet can apply in a rendering step before its load event; a size change it causes
-    // brings this callback before that frame paints.
-    if (mode.kind !== "off" && sheetCount() !== lastSheetCount) rescanAll();
+    // brings this callback, which queues the rescan without waiting for that event.
+    if (mode.kind !== "off") {
+      if (sheetCount() !== lastSheetCount) queueRescan(document);
+      inBatch(() => {
+        for (const entry of entries) if (bgState.has(entry.target)) classifyBg(entry.target, entry);
+      });
+    }
     let probed = false;
     for (const entry of entries) {
       const target = entry.target;
@@ -63,11 +68,7 @@ const resizeObserver = new ResizeObserver((entries) => {
         if (!probed) for (const element of parserOpen) askOpen(element);
         probed = true;
       }
-      if (bgState.has(target)) {
-        if (mode.kind !== "off") classifyBg(target, entry);
-        continue;
-      }
-      if (mode.kind !== "on" || !target.matches(RELEASABLE)) continue;
+      if (bgState.has(target) || mode.kind !== "on" || !target.matches(RELEASABLE)) continue;
       setShown(target, classify(entry.contentRect.width * zoomOf(target), entry.contentRect.height * zoomOf(target), mode.maxPx));
     }
   } finally {
@@ -128,10 +129,9 @@ function skipsBackground(element: Element): boolean {
   return element.namespaceURI === SVG_NS && name !== "svg";
 }
 
-// measured: undefined outside the ResizeObserver callback (sizes kept from the last measurement, and
-// the element observed again so a stale size is corrected before paint); an entry for the element's
-// own notification; null inside the callback without one (layout is clean, so style gives sizes).
-function classifyBg(element: Element, measured?: ResizeObserverEntry | null): void {
+// measured: the element's own ResizeObserver entry, where layout is clean; without it, sizes are kept
+// from the last measurement and the element is observed again, so a stale size is corrected before paint.
+function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   if (mode.kind === "off" || skipsBackground(element)) return;
   const old = bgState.get(element);
   const style = getComputedStyle(element);
@@ -141,7 +141,7 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry | null): vo
     size: old?.info.self.size,
     plain: element === document.documentElement || element === document.body || inline(style.display),
   };
-  if (self.kind !== "none" && measured !== undefined) self.size = measured === null ? cssBoxSize(style, zoom) : entrySize(measured, zoom);
+  if (self.kind !== "none" && measured !== undefined) self.size = entrySize(measured, zoom);
   const info: Record<Part, PartInfo> = { self, before: NO_PART, after: NO_PART };
   if (element.namespaceURI === HTML_NS) {
     for (const part of ["before", "after"] as const) {
@@ -189,7 +189,27 @@ function observeBg(element: Element, state: BgState): void {
   }
 }
 
+// Writing an attribute invalidates style, so a read after it recalculates style: classifications in
+// one batch read everything first and write at the end.
+let deferredWrites: Map<Element, string> | null = null;
+
+function inBatch(run: () => void): void {
+  if (deferredWrites !== null) return run();
+  const writes = new Map<Element, string>();
+  deferredWrites = writes;
+  try {
+    run();
+  } finally {
+    deferredWrites = null;
+    for (const [element, tokens] of writes) writeBg(element, tokens);
+  }
+}
+
 function writeBg(element: Element, tokens: string): void {
+  if (deferredWrites !== null) {
+    deferredWrites.set(element, tokens);
+    return;
+  }
   if ((element.getAttribute(BG) ?? "") === tokens) return;
   if (tokens === "") element.removeAttribute(BG);
   else element.setAttribute(BG, tokens);
@@ -217,8 +237,8 @@ function enterRoot(host: Element, callback: (element: Element) => void): void {
 
 function rescanAll(): void {
   lastSheetCount = sheetCount();
-  const measured = inResize ? null : undefined;
-  if (document.documentElement !== null) visit(document.documentElement, (element) => classifyBg(element, measured));
+  const root = document.documentElement;
+  if (root !== null) visit(root, classifyLater);
 }
 
 // Stylesheet changes are rescanned once per frame, before that frame's style and paint.
@@ -240,13 +260,29 @@ function requestFrame(): void {
     frameRequested = false;
     for (const element of deferredObserve) if (element.isConnected) resizeObserver.observe(element, BG_BOX);
     deferredObserve.clear();
-    const scopes = [...pendingScopes];
+    if (mode.kind === "off") {
+      pendingScopes.clear();
+      pendingElements.clear();
+      return;
+    }
+    if (pendingScopes.has(document)) rescanAll();
+    else for (const root of pendingScopes) for (const child of (root as ShadowRoot).children) visit(child, classifyLater);
     pendingScopes.clear();
-    if (mode.kind === "off") return;
-    if (scopes.includes(document)) rescanAll();
-    else for (const root of scopes) for (const child of (root as ShadowRoot).children) visit(child, (element) => classifyBg(element));
+    // Hiding never waits for this, so a large rescan is spread over frames rather than made one long task.
+    const deadline = performance.now() + FRAME_BUDGET_MS;
+    let count = 0;
+    inBatch(() => {
+      for (const element of pendingElements) {
+        if (++count % 32 === 0 && performance.now() > deadline) break;
+        pendingElements.delete(element);
+        if (element.isConnected) classifyBg(element);
+      }
+    });
+    if (pendingElements.size > 0) requestFrame();
   });
 }
+
+const FRAME_BUDGET_MS = 8;
 
 // :hover, :focus and :active change computed style with no mutation; these events come before the
 // frame that shows the change, on the element under the pointer or in focus and its ancestors.
@@ -254,7 +290,9 @@ const STATE_EVENTS = ["mouseover", "mouseout", "focusin", "focusout", "mousedown
 
 function onStateEvent(event: Event): void {
   if (mode.kind === "off") return;
-  for (const node of event.composedPath()) if (node instanceof Element) classifyBg(node);
+  inBatch(() => {
+    for (const node of event.composedPath()) if (node instanceof Element) classifyBg(node);
+  });
 }
 
 function onLoad(event: Event): void {
@@ -302,18 +340,23 @@ function registerRoot(root: ShadowRoot): void {
   listenForBackgrounds(root);
   for (const element of root.querySelectorAll(RELEASABLE)) added(element);
   // Declarative roots nested in this one, and roots attached in it before it was found.
-  for (const element of root.querySelectorAll("*")) {
-    classifyLater(element);
-    checkHost(element);
-  }
+  inBatch(() => {
+    for (const element of root.querySelectorAll("*")) {
+      classifyLater(element);
+      checkHost(element);
+    }
+  });
 }
 
-// Inside the MutationObserver callback, elements are collected and classified once at its end.
-let collecting: Set<Element> | null = null;
+// Pages often change the DOM in many small steps (a custom element's connectedCallback each), and
+// a classification after each would recalculate style each time. Elements are collected and
+// classified in the next animation frame callback, which still runs before that frame's paint.
+const pendingElements = new Set<Element>();
 
 function classifyLater(element: Element): void {
-  if (collecting !== null) collecting.add(element);
-  else classifyBg(element);
+  if (mode.kind === "off") return;
+  pendingElements.add(element);
+  requestFrame();
 }
 
 function checkHost(element: Element): void {
@@ -408,38 +451,33 @@ if (tracking) {
 
 // Microtask after the page's change, before the next paint; it reads no layout.
 const mutationObserver = new MutationObserver((records) => {
-  const batch = new Set<Element>();
-  collecting = mode.kind === "off" ? null : batch;
-  try {
-    for (const element of parserOpen) askOpen(element);
-    let last: Node | null = null;
-    for (const record of records) {
-      if (record.type === "childList") {
-        if (record.target === document) syncRoot();
-        const inDocument = record.target.getRootNode() === document;
-        if (isSheetOwner(record.target)) queueRescan(record.target.getRootNode());
-        for (const node of record.addedNodes) {
-          forEachReleasable(node, added);
-          if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, batch);
-          if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
-          if (inDocument) last = node;
-        }
-        for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
-      } else if (record.attributeName === OFF_ATTR && record.target === document.documentElement) {
-        syncRoot();
-      } else if (record.attributeName === SHOWN) {
-        syncMarker(record.target as Element);
-      } else if (record.attributeName === BG) {
-        syncBg(record.target as Element);
-      } else if (mode.kind !== "off") {
-        changedAttribute(record.target as Element, record.attributeName, batch);
+  const batch = pendingElements;
+  for (const element of parserOpen) askOpen(element);
+  let last: Node | null = null;
+  for (const record of records) {
+    if (record.type === "childList") {
+      if (record.target === document) syncRoot();
+      const inDocument = record.target.getRootNode() === document;
+      if (isSheetOwner(record.target)) queueRescan(record.target.getRootNode());
+      for (const node of record.addedNodes) {
+        forEachReleasable(node, added);
+        if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, batch);
+        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+        if (inDocument) last = node;
       }
+      for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
+    } else if (record.attributeName === OFF_ATTR && record.target === document.documentElement) {
+      syncRoot();
+    } else if (record.attributeName === SHOWN) {
+      syncMarker(record.target as Element);
+    } else if (record.attributeName === BG) {
+      syncBg(record.target as Element);
+    } else if (mode.kind !== "off") {
+      changedAttribute(record.target as Element, record.attributeName, batch);
     }
-    if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
-  } finally {
-    collecting = null;
   }
-  for (const element of batch) classifyBg(element);
+  if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
+  if (pendingElements.size > 0) requestFrame();
 });
 mutationObserver.observe(document, OBSERVE_TREE);
 
@@ -492,6 +530,7 @@ function setMode(next: Mode): void {
   observeRound++;
   deferredObserve.clear();
   pendingScopes.clear();
+  pendingElements.clear();
   for (const element of parserOpen) resizeObserver.observe(element);
   shown = new WeakSet();
   const scopes: ParentNode[] = [document];
@@ -499,15 +538,20 @@ function setMode(next: Mode): void {
   for (const scope of scopes) {
     for (const element of scope.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
     if (observing()) for (const element of scope.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
-    // Sizes are kept while off, so parts measured large get the icon at once when hiding returns.
-    if (mode.kind === "off") {
-      const marked = [...scope.querySelectorAll(`[${BG}]`)];
-      if (scope === document && document.documentElement?.hasAttribute(BG)) marked.push(document.documentElement);
-      for (const element of marked) {
-        const state = bgState.get(element);
-        if (state !== undefined) state.tokens = "";
+    // A rescan spreads over frames, so parts already classified get their tokens for the new mode at
+    // once from what was read before: a released sprite must not stay released past a lower limit.
+    // Sizes are kept while off, so parts measured large get the icon as soon as they are reclassified.
+    const marked = [...scope.querySelectorAll(`[${BG}]`)];
+    if (scope === document && document.documentElement?.hasAttribute(BG)) marked.push(document.documentElement);
+    for (const element of marked) {
+      const state = bgState.get(element);
+      if (state === undefined) {
         element.removeAttribute(BG);
+        continue;
       }
+      state.tokens = bgTokens(state.info, mode);
+      writeBg(element, state.tokens);
+      if (mode.kind !== "off") observeBg(element, state);
     }
   }
   if (mode.kind !== "off") rescanAll();
