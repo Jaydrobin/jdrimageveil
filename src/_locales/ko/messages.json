@@ -1,0 +1,271 @@
+{
+  "langTag": {
+    "message": "ko",
+    "description": "The language tag of this list; sets <html lang>."
+  },
+  "appName": {
+    "message": "이미지 베일"
+  },
+  "appDescription": {
+    "message": "웹 페이지의 이미지와 동영상을 가려 주변의 시선을 덜 끌게 합니다."
+  },
+  "commandToggleHiding": {
+    "message": "모든 사이트에서 가림 켜기/끄기"
+  },
+  "commandToggleTabPause": {
+    "message": "이 탭에서 가림 일시정지/다시 시작"
+  },
+  "badgeOff": {
+    "message": "끔",
+    "description": "Toolbar badge while hiding is off everywhere; at most 4 characters."
+  },
+  "badgePaused": {
+    "message": "멈춤",
+    "description": "Toolbar badge of a paused tab; at most 4 characters."
+  },
+  "shortcutNotSet": {
+    "message": "지정 안 됨"
+  },
+  "errorNewerSchema": {
+    "message": "더 새 버전의 이미지 베일이 저장한 설정입니다. 바꾸려면 확장을 업데이트하세요."
+  },
+  "errorWriteFailed": {
+    "message": "설정을 저장하지 못했습니다. 다시 시도해 주세요."
+  },
+  "errorTooManyExceptions": {
+    "message": "예외 사이트는 최대 $MAX$개까지 둘 수 있습니다.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorInvalidValue": {
+    "message": "받아들일 수 없는 값입니다."
+  },
+  "errorPauseFailed": {
+    "message": "이 탭을 일시정지하지 못했습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요."
+  },
+  "popupOpenOptions": {
+    "message": "설정"
+  },
+  "popupGlobal": {
+    "message": "전체 가림"
+  },
+  "popupGlobalOff": {
+    "message": "모든 사이트에서 가림이 꺼져 있습니다."
+  },
+  "popupUnavailable": {
+    "message": "이 페이지에서는 이미지 베일이 동작하지 않습니다."
+  },
+  "popupUnavailableHint": {
+    "message": "확장을 설치하거나 다시 불러오기 전에 연 페이지라면 새로고침하면 동작합니다."
+  },
+  "popupNotWebsite": {
+    "message": "웹사이트가 아닌 페이지는 예외로 둘 수 없습니다."
+  },
+  "popupStatusHiding": {
+    "message": "이 사이트에서 가리는 중"
+  },
+  "popupStatusException": {
+    "message": "예외 사이트라 가리지 않습니다."
+  },
+  "popupStatusWildcard": {
+    "message": "예외 항목 $ENTRY$ 때문에 가리지 않습니다.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupStatusPaused": {
+    "message": "이 탭에서 일시정지 중"
+  },
+  "popupAddException": {
+    "message": "이 사이트를 예외로 추가"
+  },
+  "popupRemoveException": {
+    "message": "예외에서 빼기"
+  },
+  "popupStaysThroughWildcard": {
+    "message": "빼더라도 예외 항목 $ENTRY$ 때문에 계속 가리지 않습니다.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupEditInOptions": {
+    "message": "설정에서 바꾸기"
+  },
+  "popupPauseTab": {
+    "message": "이 탭 일시정지"
+  },
+  "popupShortcutAll": {
+    "message": "전체: $KEYS$",
+    "placeholders": {
+      "keys": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupShortcutTab": {
+    "message": "이 탭: $KEYS$",
+    "placeholders": {
+      "keys": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "이미지 베일 설정"
+  },
+  "optionsGlobalHeading": {
+    "message": "전체 가림"
+  },
+  "optionsGlobalLabel": {
+    "message": "웹 페이지의 이미지와 동영상 가리기"
+  },
+  "optionsStyleHeading": {
+    "message": "가리는 방식"
+  },
+  "optionsStyleBrokenIcon": {
+    "message": "깨진 이미지 아이콘"
+  },
+  "optionsStyleBlur": {
+    "message": "흐림"
+  },
+  "optionsStyleSolid": {
+    "message": "단색"
+  },
+  "optionsBlurLabel": {
+    "message": "흐림 강도"
+  },
+  "optionsBlurValue": {
+    "message": "$PX$px",
+    "placeholders": {
+      "px": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSolidLabel": {
+    "message": "채울 색"
+  },
+  "optionsResetColor": {
+    "message": "기본값으로"
+  },
+  "optionsIconHeading": {
+    "message": "작은 아이콘"
+  },
+  "optionsIconExemption": {
+    "message": "작은 아이콘은 가리지 않기"
+  },
+  "optionsIconMaxLabel": {
+    "message": "기준 크기(px)"
+  },
+  "optionsIconMaxHelp": {
+    "message": "가로와 세로가 모두 이 크기 이하인 이미지는 가리지 않습니다."
+  },
+  "optionsIconMaxRange": {
+    "message": "$MIN$–$MAX$ 사이의 정수를 입력하세요.",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      },
+      "max": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsPreviewHeading": {
+    "message": "미리보기"
+  },
+  "optionsPreviewKeyLabel": {
+    "message": "보조 키"
+  },
+  "optionsPreviewHelp": {
+    "message": "이 키를 누른 채 가려진 이미지 위에 포인터를 올리면 그 이미지만 잠깐 보입니다."
+  },
+  "keyAlt": {
+    "message": "Alt"
+  },
+  "keyCtrl": {
+    "message": "Ctrl"
+  },
+  "keyShift": {
+    "message": "Shift"
+  },
+  "optionsExceptionsHeading": {
+    "message": "예외 사이트"
+  },
+  "optionsExceptionsHelp": {
+    "message": "여기 있는 사이트에서는 가리지 않습니다. *.example.com 항목은 example.com과 그 모든 하위 도메인에 적용됩니다."
+  },
+  "optionsExceptionInputLabel": {
+    "message": "추가할 사이트"
+  },
+  "optionsExceptionPlaceholder": {
+    "message": "예: intra.example.com 또는 *.example.com"
+  },
+  "optionsAdd": {
+    "message": "추가"
+  },
+  "optionsRemove": {
+    "message": "삭제"
+  },
+  "optionsRemoveEntry": {
+    "message": "$ENTRY$ 삭제",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionCount_one": {
+    "message": "예외 사이트 $COUNT$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionCount_other": {
+    "message": "예외 사이트 $COUNT$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionsEmpty": {
+    "message": "예외 사이트가 없습니다."
+  },
+  "optionsAlreadyListed": {
+    "message": "이미 목록에 있습니다."
+  },
+  "inputEmpty": {
+    "message": "사이트 주소를 입력하세요."
+  },
+  "inputInvalid": {
+    "message": "올바른 사이트 주소가 아닙니다."
+  },
+  "inputNotHttp": {
+    "message": "http나 https 주소만 넣을 수 있습니다."
+  },
+  "inputNotHostOnly": {
+    "message": "경로나 포트 없이 사이트 이름만 입력하세요."
+  },
+  "inputWildcardTooBroad": {
+    "message": "*. 뒤에는 점이 들어간 도메인을 입력하세요. 예: *.example.com"
+  },
+  "inputWildcardIp": {
+    "message": "IP 주소에는 *.을 붙일 수 없습니다."
+  },
+  "optionsShortcutsHeading": {
+    "message": "단축키"
+  },
+  "optionsChangeShortcuts": {
+    "message": "단축키 바꾸기"
+  }
+}

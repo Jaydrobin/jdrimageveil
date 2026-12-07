@@ -27,7 +27,8 @@ Sources: probes run in this container on Chromium 158 (HeadlessChrome/158.0.0.0)
 | `chrome.action.openPopup()` from the service worker resolves, but the popup is not a page Playwright can drive; slow tests open popup.html as a tab instead | probe |
 | `chrome.storage.session` is readable and writable by extension pages and the service worker by default, unreadable by content scripts unless `setAccessLevel` opens it; it survives service-worker restarts and is cleared when the browser or the extension restarts | @types/chrome 0.3.10 reference text; not probed |
 | Messages from content scripts carry `sender.tab.id` and `sender.frameId`; messages from extension pages carry no `sender.tab` | Chrome extension messaging docs (from memory); not probed |
-| `chrome.i18n.getMessage` falls back to the `default_locale` list for a key missing in the UI language's list; with a `default_locale` the manifest's `__MSG_name__` fields are resolved the same way | Chrome i18n docs (from memory); checked once by a probe during implementation |
+| `chrome.i18n.getMessage` falls back to the `default_locale` list (ko) for a key missing in the UI language's list, and a UI language with no list (de) gets the ko list; the manifest's `__MSG_appName__` resolves the same way, and `runtime.getManifest().name` returns the resolved name | probe (a build with one key removed from en) |
+| Headless Chromium on Linux takes its UI language from the `LANGUAGE` environment variable; `--lang` alone leaves it en-US | probe |
 | chrome.i18n has no plural or particle syntax; placeholders are `$name$` defined per message | Chrome i18n docs |
 | Extension commands need Ctrl or Alt (Command or MacCtrl on macOS) plus a key; a suggested key that Chrome or another extension already uses is left unassigned without an error, and the user rebinds it at chrome://extensions/shortcuts | Chrome commands docs (from memory); Chrome's shortcut list could not be fetched from this container, so conflicts are an assumption (user check) |
 | A command's listener runs with `activeTab` granted for the active tab and receives that tab | Chrome commands docs (from memory) |
@@ -152,7 +153,7 @@ The SVG source lives at `src/icons/icon.svg`; `tools/make-icons.mjs` renders it 
 
 Reproduced before design: a one-off slow scenario put `<div id="deep-host"><template shadowrootmode="open" shadowrootclonable><img …></template></div>` one level inside a detached `<section>`, through `setHTMLUnsafe` and through `cloneNode(true)`, then appended the section to the body; the image in the root was shown (not hidden) in both cases, while appending the host itself hid it. The MutationObserver callback asks only each added node whether it hosts a root (`checkHost(node)`).
 
-Fix: for an added element that has children, the callback also checks every descendant that can host a root (`canHostShadow`), the way `registerRoot` already checks every element of a newly found root; a found root registers its own nested hosts as now. The parser adds elements before their children, so its nodes skip the walk. The walk grows with the size of an added subtree, the same order as the existing `forEachReleasable` and `scanAdded` walks of that subtree. The failing scenario is committed first, then the fix.
+Fix: for an added element that has children, the callback also checks every descendant that can host a root (`canHostShadow`), the way `registerRoot` already checks every element of a newly found root; a found root registers its own nested hosts as now. The parser adds elements before their children, so its nodes skip the walk. The walk grows with the size of an added subtree, the same order as the existing `forEachReleasable` and `scanAdded` walks of that subtree. The scenario, which fails without the fix, lands in the same commit as the fix so that every commit passes.
 
 ## Files
 
@@ -167,7 +168,7 @@ The popup is opened as a tab (`chrome-extension://<id>/popup.html`); an init scr
 - Pause: tabs A and B on the same host; pause A → A off, B hidden; a new same-origin iframe in A is off; a reload of A stays off; A navigating to another host is hidden and its record is gone; pause off → A hidden at once (the html off attribute is gone in the same answer) and a preview in progress ended.
 - Options: style, blur strength, solid color, icon limit and preview key changed on the page reach an open tab's html attributes and values; a typed wildcard entry turns a subdomain's tab off; an invalid entry shows its message and writes nothing; a write from the popup shows in an open options page without reload.
 - Shadow: an added subtree with a declarative and a cloned root one level down hides the media in them.
-- Screens (looked at, not asserted): popup and options page in ko and en (`--lang`, one browser per language), light and dark (`emulateMedia`), options at 1280, 601 and 599 px; popup at its 320 px.
+- Screens (looked at, not asserted): popup and options page in ko and en (`LANGUAGE`, one browser per language), light and dark (`emulateMedia`), options at 1280, 601 and 599 px; popup at its 320 px.
 
 ## Unit tests
 
@@ -195,7 +196,7 @@ Each commit passes the fast tests, the machine checks and the build.
 
 1. This design doc.
 2. Decision entries.
-3. Shadow gap: the failing slow scenario and the fix.
+3. Shadow gap: the slow scenario and the fix.
 4. Message lists, i18n helper, the message-list tests, icons and their tool, build steps, manifest (`default_locale`, `__MSG_`, `icons`, `action` without a popup yet).
 5. Popup without pause: current site, exceptions (with `matchingExceptions`), global switch; its unit and slow tests.
 6. Options page; its unit and slow tests.

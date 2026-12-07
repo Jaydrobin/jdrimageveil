@@ -1,0 +1,268 @@
+{
+  "langTag": {
+    "message": "en"
+  },
+  "appName": {
+    "message": "Image Veil"
+  },
+  "appDescription": {
+    "message": "Hides images and videos on web pages so your screen draws less attention."
+  },
+  "commandToggleHiding": {
+    "message": "Turn hiding on or off on all sites"
+  },
+  "commandToggleTabPause": {
+    "message": "Pause or resume hiding in this tab"
+  },
+  "badgeOff": {
+    "message": "OFF"
+  },
+  "badgePaused": {
+    "message": "II"
+  },
+  "shortcutNotSet": {
+    "message": "Not set"
+  },
+  "errorNewerSchema": {
+    "message": "These settings were saved by a newer version of Image Veil. Update the extension to change them."
+  },
+  "errorWriteFailed": {
+    "message": "The settings could not be saved. Please try again."
+  },
+  "errorTooManyExceptions": {
+    "message": "You can keep at most $MAX$ exception sites.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
+  "errorInvalidValue": {
+    "message": "That value cannot be used."
+  },
+  "errorPauseFailed": {
+    "message": "This tab could not be paused. Reload the page and try again."
+  },
+  "popupOpenOptions": {
+    "message": "Settings"
+  },
+  "popupGlobal": {
+    "message": "Hide everywhere"
+  },
+  "popupGlobalOff": {
+    "message": "Hiding is off on all sites."
+  },
+  "popupUnavailable": {
+    "message": "Image Veil does not run on this page."
+  },
+  "popupUnavailableHint": {
+    "message": "If the page was open before Image Veil was installed or reloaded, reloading the page lets it run."
+  },
+  "popupNotWebsite": {
+    "message": "Only websites can be made exceptions."
+  },
+  "popupStatusHiding": {
+    "message": "Hiding on this site"
+  },
+  "popupStatusException": {
+    "message": "Not hidden: this site is an exception."
+  },
+  "popupStatusWildcard": {
+    "message": "Not hidden: the exception $ENTRY$ covers this site.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupStatusPaused": {
+    "message": "Paused in this tab"
+  },
+  "popupAddException": {
+    "message": "Add this site as an exception"
+  },
+  "popupRemoveException": {
+    "message": "Remove from exceptions"
+  },
+  "popupStaysThroughWildcard": {
+    "message": "Even if removed, the exception $ENTRY$ keeps this site unhidden.",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupEditInOptions": {
+    "message": "Change in settings"
+  },
+  "popupPauseTab": {
+    "message": "Pause this tab"
+  },
+  "popupShortcutAll": {
+    "message": "All sites: $KEYS$",
+    "placeholders": {
+      "keys": {
+        "content": "$1"
+      }
+    }
+  },
+  "popupShortcutTab": {
+    "message": "This tab: $KEYS$",
+    "placeholders": {
+      "keys": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "Image Veil settings"
+  },
+  "optionsGlobalHeading": {
+    "message": "Hiding"
+  },
+  "optionsGlobalLabel": {
+    "message": "Hide images and videos on web pages"
+  },
+  "optionsStyleHeading": {
+    "message": "How to hide"
+  },
+  "optionsStyleBrokenIcon": {
+    "message": "Broken-image icon"
+  },
+  "optionsStyleBlur": {
+    "message": "Blur"
+  },
+  "optionsStyleSolid": {
+    "message": "Solid color"
+  },
+  "optionsBlurLabel": {
+    "message": "Blur strength"
+  },
+  "optionsBlurValue": {
+    "message": "$PX$ px",
+    "placeholders": {
+      "px": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSolidLabel": {
+    "message": "Fill color"
+  },
+  "optionsResetColor": {
+    "message": "Reset"
+  },
+  "optionsIconHeading": {
+    "message": "Small icons"
+  },
+  "optionsIconExemption": {
+    "message": "Don't hide small icons"
+  },
+  "optionsIconMaxLabel": {
+    "message": "Size limit (px)"
+  },
+  "optionsIconMaxHelp": {
+    "message": "Images no larger than this in both width and height are not hidden."
+  },
+  "optionsIconMaxRange": {
+    "message": "Enter a whole number from $MIN$ to $MAX$.",
+    "placeholders": {
+      "min": {
+        "content": "$1"
+      },
+      "max": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsPreviewHeading": {
+    "message": "Preview"
+  },
+  "optionsPreviewKeyLabel": {
+    "message": "Modifier key"
+  },
+  "optionsPreviewHelp": {
+    "message": "Hold this key and point at a hidden image to see just that image for a moment."
+  },
+  "keyAlt": {
+    "message": "Alt"
+  },
+  "keyCtrl": {
+    "message": "Ctrl"
+  },
+  "keyShift": {
+    "message": "Shift"
+  },
+  "optionsExceptionsHeading": {
+    "message": "Exception sites"
+  },
+  "optionsExceptionsHelp": {
+    "message": "Nothing is hidden on these sites. An entry *.example.com covers example.com and all its subdomains."
+  },
+  "optionsExceptionInputLabel": {
+    "message": "Site to add"
+  },
+  "optionsExceptionPlaceholder": {
+    "message": "e.g. intra.example.com or *.example.com"
+  },
+  "optionsAdd": {
+    "message": "Add"
+  },
+  "optionsRemove": {
+    "message": "Remove"
+  },
+  "optionsRemoveEntry": {
+    "message": "Remove $ENTRY$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionCount_one": {
+    "message": "$COUNT$ exception site",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionCount_other": {
+    "message": "$COUNT$ exception sites",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsExceptionsEmpty": {
+    "message": "No exception sites."
+  },
+  "optionsAlreadyListed": {
+    "message": "Already in the list."
+  },
+  "inputEmpty": {
+    "message": "Enter a site address."
+  },
+  "inputInvalid": {
+    "message": "That is not a valid site address."
+  },
+  "inputNotHttp": {
+    "message": "Only http and https addresses can be added."
+  },
+  "inputNotHostOnly": {
+    "message": "Enter only the site name, without a path or port."
+  },
+  "inputWildcardTooBroad": {
+    "message": "After *. enter a domain that contains a dot, such as *.example.com."
+  },
+  "inputWildcardIp": {
+    "message": "*. cannot be used with an IP address."
+  },
+  "optionsShortcutsHeading": {
+    "message": "Keyboard shortcuts"
+  },
+  "optionsChangeShortcuts": {
+    "message": "Change shortcuts"
+  }
+}
