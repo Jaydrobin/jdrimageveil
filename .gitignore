@@ -1,0 +1,17 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+credentials*.json
+
+# Packaged extension builds (signed with a private key)
+*.crx
+
+# OS files
+.DS_Store
+Thumbs.db
