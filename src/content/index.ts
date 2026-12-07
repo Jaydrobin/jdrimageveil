@@ -173,8 +173,10 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   state.tokens = bgTokens(info, mode);
   bgState.set(element, state);
   writeBg(element, state.tokens);
-  const unsized = PARTS.some((part) => info[part].kind === "image" && info[part].size === undefined);
-  if (state.round !== observeRound || unsized) observeBg(element, state, unsized);
+  // Pseudo-element sizes are read only where layout is clean, and they can change while the
+  // element's box does not, so an element with one is observed afresh for a new measurement.
+  const stale = measured === undefined && PARTS.some((part) => info[part].kind === "image" && (part !== "self" || info[part].size === undefined));
+  if (state.round !== observeRound || stale) observeBg(element, state, stale);
 }
 
 // Elements whose style was read since the last ResizeObserver callback and has not changed since:

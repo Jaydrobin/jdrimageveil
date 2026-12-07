@@ -234,6 +234,9 @@ __iv.make(__detached, "closed", '<img id="det-img" src="/img?w=200&h=150">');
 #card { display: inline-block; vertical-align: top; position: relative; width: 300px; height: 200px; }
 #card::before { content: ""; position: absolute; inset: 0; background: url(/img?w=300&h=200); }
 #more::after { content: ""; display: inline-block; width: 12px; height: 12px; background: url(/img?w=12&h=12); }
+#tag { display: inline-block; vertical-align: top; position: relative; width: 100px; height: 40px; }
+#tag::before { content: ""; position: absolute; left: 0; top: 0; width: 12px; height: 12px; background: url(/img?w=12&h=12); }
+#tag.big::before { width: 200px; height: 150px; }
 #later, #styled { display: inline-block; vertical-align: top; width: 400px; height: 120px; }
 .photo { background: url(/img?w=400&h=120); }
 #imgbg { background: red; }
@@ -241,7 +244,7 @@ __iv.make(__detached, "closed", '<img id="det-img" src="/img?w=200&h=150">');
 </style>`,
       `<div id="hero" data-bg>Headline over a photo</div>
 <p><span id="sprite" data-bg data-sprite></span> <a id="more" href="#" data-bg data-sprite>more</a>
-<img id="imgbg" src="/img?w=200&h=150&c=0000ff"> <img id="imgsmall" src="/img?w=24&h=24&c=0000ff"></p>
+<img id="imgbg" src="/img?w=200&h=150&c=0000ff"> <img id="imgsmall" src="/img?w=24&h=24&c=0000ff"> <span id="tag" data-bg></span></p>
 <div id="bar" data-bg></div> <div id="hover" data-bg></div>
 <div><div id="card" data-bg></div> <div id="later" data-bg></div> <div id="styled" data-bg></div></div>`,
     ),

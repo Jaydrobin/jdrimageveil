@@ -98,6 +98,27 @@ describe("background images", () => {
     expect((await indicator(page)).violations).toEqual([]);
   });
 
+  it("hides a released ::before sprite in the frame a class makes it large while its element keeps its box", async () => {
+    const page = await openPage("/page/bg");
+    await waitBgTokens(page, "tag", "shown-before");
+    // The element's box does not change, so the indicator's own observer is not notified; a new
+    // observation is, in the next rendering step, after the extension's callback.
+    await page.evaluate(() => {
+      const tag = document.getElementById("tag")!;
+      const probe = document.createElement("div");
+      document.body.append(probe);
+      new ResizeObserver(() => {
+        (window as unknown as { __iv: { checkBg: (t: Element) => void } }).__iv.checkBg(tag);
+        probe.remove();
+      }).observe(probe);
+      tag.classList.add("big");
+    });
+    await waitBgTokens(page, "tag", "icon-before");
+    await frame(page);
+    expect(await red(page, "#tag")).toBe(0);
+    expect((await indicator(page)).violations).toEqual([]);
+  });
+
   it("hides a photo set in an inline style after load", async () => {
     const page = await openPage("/page/bg");
     await page.evaluate(() => {
