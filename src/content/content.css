@@ -20,4 +20,33 @@
     transition-property: none !important;
     background: rgb(128 128 128 / 0.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M11 4H4.5a.5.5 0 0 0-.5.5v15a.5.5 0 0 0 .5.5H10l-1-3 2.5-2.5L9.5 12 12 9.5z'/%3E%3Cpath d='M14 4h5.5a.5.5 0 0 1 .5.5v15a.5.5 0 0 1-.5.5H13l-1-3 2.5-2.5-2-2.5 2.5-2.5z'/%3E%3Ccircle cx='7' cy='8' r='1.25'/%3E%3Cpath d='M4 16.5l3-3 2 2'/%3E%3Cpath d='M14 15l2.5-2.5L20 16'/%3E%3C/svg%3E") center / min(32px, 100%) min(32px, 100%) no-repeat !important;
   }
+
+  /* Background images (D-030 to D-033). CSS cannot tell which elements have one, so every element's
+   * layers and those of its ::before and ::after are kept from painting until the script releases the
+   * part (data-imageveil-bg). background-size 0 leaves background-image readable to the script and
+   * keeps the page's background-color. img, input[type=image] and video are left to the rule above. */
+  html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-self"]),
+  html:not([data-imageveil-off]) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"]),
+  html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-before"])::before,
+  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-before"])::before,
+  html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-after"])::after,
+  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-after"])::after,
+  :host-context(html:not([data-imageveil-off])) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"]),
+  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-before"])::before,
+  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-after"])::after {
+    background-size: 0 0 !important;
+  }
+
+  /* The icon is a border-image fill: it paints over the hidden background and its color, under the
+   * text and children, and changes no size. A part hidden again after a release must not slide out
+   * through a page transition on background-size. */
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-self"],
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-before"]::before,
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-after"]::after,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-self"],
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-before"]::before,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-after"]::after {
+    transition-property: none !important;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='%23808080' fill-opacity='0.16'/%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Csvg x='-16' y='-16' width='32' height='32' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M11 4H4.5a.5.5 0 0 0-.5.5v15a.5.5 0 0 0 .5.5H10l-1-3 2.5-2.5L9.5 12 12 9.5z'/%3E%3Cpath d='M14 4h5.5a.5.5 0 0 1 .5.5v15a.5.5 0 0 1-.5.5H13l-1-3 2.5-2.5-2-2.5 2.5-2.5z'/%3E%3Ccircle cx='7' cy='8' r='1.25'/%3E%3Cpath d='M4 16.5l3-3 2 2'/%3E%3Cpath d='M14 15l2.5-2.5L20 16'/%3E%3C/svg%3E%3C/svg%3E%3C/svg%3E") 0 fill / 0 / 0 stretch !important;
+  }
 }

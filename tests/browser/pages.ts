@@ -250,6 +250,18 @@ function splitDeclarative(query: URLSearchParams): string[] {
   ];
 }
 
+// The parser stops inside a declarative root between a nested host and its template, then adds a
+// sibling after the nested host, so the nested root is not the root's last element when it appears.
+function splitNested(): string[] {
+  const watch = `<script>__iv.watch(document.getElementById("outer-host").shadowRoot.getElementById("nested-host").shadowRoot)</script>`;
+  const [head, tail] = page("", "@@").split("@@") as [string, string];
+  return [
+    `${head}<div id="outer-host"><template shadowrootmode="open"><p>outer</p><div id="nested-host">${PAD}`,
+    `<template shadowrootmode="open"><img id="nested-img" src="/img?w=200&h=150">${watch}</template></div><p>after</p>${PAD}`,
+    `</template></div><p>end</p>${tail}`,
+  ];
+}
+
 export function respond(pathname: string, query: URLSearchParams, port: number): Response {
   if (pathname === "/img") {
     const w = Number(query.get("w") ?? 10);
@@ -261,6 +273,7 @@ export function respond(pathname: string, query: URLSearchParams, port: number):
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/></svg>`,
     };
   }
+  if (pathname === "/stream/split-nested") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitNested() };
   if (pathname === "/stream/split-declarative") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitDeclarative(query) };
   const builder = pathname.startsWith("/page/") ? PAGES[pathname.slice("/page/".length)] : undefined;
   if (builder === undefined) return { status: 404, type: "text/plain", body: "" };

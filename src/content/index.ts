@@ -1,6 +1,6 @@
 import { defaultStore } from "../storage/store";
 import type { Snapshot } from "../storage/schema";
-import { canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, sameMode, sheetFirst, type Mode } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hidingTopUrl, modeFor, OFF, PARTS, PENDING, sameMode, sheetFirst, type Mode, type Part, type PartInfo, type Size } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
@@ -9,6 +9,7 @@ import { Registry } from "./roots";
 const SHOWN = "data-imageveil-shown";
 const OFF_ATTR = "data-imageveil-off";
 const RELEASABLE = 'img, input[type="image"]';
+const BG = "data-imageveil-bg";
 
 const topUrl = hidingTopUrl(window);
 let mode: Mode = PENDING;
@@ -46,20 +47,37 @@ function observing(): boolean {
 // size actually painted (currentCSSZoom is missing before Chrome 128). Elements are observed by
 // their device-pixel box, which zoom changes, so a later zoom change is reported too.
 // It also watches the elements the parser has open while the document loads (parserOpen below).
+// Background elements are observed by their border box (D-031) and measured here, where layout is clean.
+let inResize = false;
 const resizeObserver = new ResizeObserver((entries) => {
-  let probed = false;
-  for (const entry of entries) {
-    if (parserProbes.has(entry.target)) {
-      // An inline host never reports its own size; one of the open blocks around it does.
-      if (!probed) for (const element of parserOpen) registerHost(element);
-      probed = true;
-      continue;
+  inResize = true;
+  try {
+    // A stylesheet can apply in a rendering step before its load event; a size change it causes
+    // brings this callback before that frame paints.
+    if (mode.kind !== "off" && sheetCount() !== lastSheetCount) rescanAll();
+    let probed = false;
+    for (const entry of entries) {
+      const target = entry.target;
+      if (parserProbes.has(target)) {
+        // An inline host never reports its own size; one of the open blocks around it does.
+        if (!probed) for (const element of parserOpen) askOpen(element);
+        probed = true;
+      }
+      if (bgState.has(target)) {
+        if (mode.kind !== "off") classifyBg(target, entry);
+        continue;
+      }
+      if (mode.kind !== "on" || !target.matches(RELEASABLE)) continue;
+      setShown(target, classify(entry.contentRect.width * zoomOf(target), entry.contentRect.height * zoomOf(target), mode.maxPx));
     }
-    if (mode.kind !== "on") continue;
-    const zoom = (entry.target as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
-    setShown(entry.target, classify(entry.contentRect.width * zoom, entry.contentRect.height * zoom, mode.maxPx));
+  } finally {
+    inResize = false;
   }
 });
+
+function zoomOf(element: Element): number {
+  return (element as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+}
 
 const OBSERVE_BOX: ResizeObserverOptions = { box: "device-pixel-content-box" };
 
@@ -76,6 +94,180 @@ function forEachReleasable(node: Node, callback: (element: Element) => void): vo
   for (const inner of element.querySelectorAll(RELEASABLE)) callback(inner);
 }
 
+// Background images (D-030 to D-033). The static rule hides every part's background until it is
+// released here, so classification decides only releases and icons: running late shows a sprite or
+// gradient late, never a photo early. Computed style is read wherever this runs; layout only in the
+// ResizeObserver callback, where it is clean.
+interface BgState {
+  info: Record<Part, PartInfo>;
+  tokens: string;
+  // The observation round in which the element was last observed (setMode starts a new one).
+  round: number;
+}
+const bgState = new WeakMap<Element, BgState>();
+let observeRound = 0;
+const BG_BOX: ResizeObserverOptions = { box: "border-box" };
+const SVG_NS = "http://www.w3.org/2000/svg";
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+const NO_PART: PartInfo = { kind: "none", size: undefined, plain: false };
+
+function sheetCount(): number {
+  return document.styleSheets.length + document.adoptedStyleSheets.length;
+}
+let lastSheetCount = -1;
+
+function inline(display: string): boolean {
+  return display === "inline" || display === "contents";
+}
+
+function skipsBackground(element: Element): boolean {
+  const name = element.localName;
+  if (name === "img" || name === "video") return true;
+  if (name === "input") return (element.getAttribute("type") ?? "").toLowerCase() === "image";
+  // Inside svg only the outer svg element has a CSS box.
+  return element.namespaceURI === SVG_NS && name !== "svg";
+}
+
+// measured: undefined outside the ResizeObserver callback (sizes kept from the last measurement, and
+// the element observed again so a stale size is corrected before paint); an entry for the element's
+// own notification; null inside the callback without one (layout is clean, so style gives sizes).
+function classifyBg(element: Element, measured?: ResizeObserverEntry | null): void {
+  if (mode.kind === "off" || skipsBackground(element)) return;
+  const old = bgState.get(element);
+  const style = getComputedStyle(element);
+  const zoom = measured === undefined ? 1 : zoomOf(element);
+  const self: PartInfo = {
+    kind: backgroundKind(style.backgroundImage),
+    size: old?.info.self.size,
+    plain: element === document.documentElement || element === document.body || inline(style.display),
+  };
+  if (self.kind !== "none" && measured !== undefined) self.size = measured === null ? cssBoxSize(style, zoom) : entrySize(measured, zoom);
+  const info: Record<Part, PartInfo> = { self, before: NO_PART, after: NO_PART };
+  if (element.namespaceURI === HTML_NS) {
+    for (const part of ["before", "after"] as const) {
+      const pseudo = getComputedStyle(element, `::${part}`);
+      // Without content the pseudo-element has no box, whatever its background says.
+      if (pseudo.content === "none" || pseudo.content === "normal") continue;
+      const kind = backgroundKind(pseudo.backgroundImage);
+      if (kind === "none") continue;
+      info[part] = { kind, size: measured === undefined ? old?.info[part].size : cssBoxSize(pseudo, zoom), plain: inline(pseudo.display) };
+    }
+  }
+  if (PARTS.every((part) => info[part].kind === "none")) {
+    if (old !== undefined) {
+      bgState.delete(element);
+      if (!parserProbes.has(element)) resizeObserver.unobserve(element);
+    }
+    writeBg(element, "");
+    return;
+  }
+  const state = old ?? { info, tokens: "", round: -1 };
+  state.info = info;
+  state.tokens = bgTokens(info, mode);
+  bgState.set(element, state);
+  writeBg(element, state.tokens);
+  const image = PARTS.some((part) => info[part].kind === "image");
+  if (state.round !== observeRound || (measured === undefined && image)) observeBg(element, state);
+}
+
+function entrySize(entry: ResizeObserverEntry, zoom: number): Size {
+  const box = entry.borderBoxSize[0];
+  return box === undefined ? { width: 0, height: 0 } : { width: box.inlineSize * zoom, height: box.blockSize * zoom };
+}
+
+// Observing from inside the ResizeObserver callback would report a loop error to the page, so those
+// elements, already measured, are observed in the next frame.
+const deferredObserve = new Set<Element>();
+
+function observeBg(element: Element, state: BgState): void {
+  state.round = observeRound;
+  if (inResize) {
+    deferredObserve.add(element);
+    requestFrame();
+  } else {
+    resizeObserver.observe(element, BG_BOX);
+  }
+}
+
+function writeBg(element: Element, tokens: string): void {
+  if ((element.getAttribute(BG) ?? "") === tokens) return;
+  if (tokens === "") element.removeAttribute(BG);
+  else element.setAttribute(BG, tokens);
+}
+
+// A copied attribute (cloneNode, HTML text) or a page change is set back to what this script wants.
+function syncBg(element: Element): void {
+  writeBg(element, bgState.get(element)?.tokens ?? "");
+}
+
+// Visits an element, its descendants, and the registered roots they host, nested ones included.
+function visit(element: Element, callback: (element: Element) => void): void {
+  callback(element);
+  enterRoot(element, callback);
+  for (const inner of element.querySelectorAll("*")) {
+    callback(inner);
+    enterRoot(inner, callback);
+  }
+}
+
+function enterRoot(host: Element, callback: (element: Element) => void): void {
+  const root = hostRoots.get(host);
+  if (root !== undefined) for (const child of root.children) visit(child, callback);
+}
+
+function rescanAll(): void {
+  lastSheetCount = sheetCount();
+  const measured = inResize ? null : undefined;
+  if (document.documentElement !== null) visit(document.documentElement, (element) => classifyBg(element, measured));
+}
+
+// Stylesheet changes are rescanned once per frame, before that frame's style and paint.
+const pendingScopes = new Set<Document | ShadowRoot>();
+let frameRequested = false;
+
+function queueRescan(scope: Node): void {
+  if (mode.kind === "off") return;
+  if (scope instanceof ShadowRoot) pendingScopes.add(scope);
+  else if (scope === document) pendingScopes.add(document);
+  else return;
+  requestFrame();
+}
+
+function requestFrame(): void {
+  if (frameRequested) return;
+  frameRequested = true;
+  requestAnimationFrame(() => {
+    frameRequested = false;
+    for (const element of deferredObserve) if (element.isConnected) resizeObserver.observe(element, BG_BOX);
+    deferredObserve.clear();
+    const scopes = [...pendingScopes];
+    pendingScopes.clear();
+    if (mode.kind === "off") return;
+    if (scopes.includes(document)) rescanAll();
+    else for (const root of scopes) for (const child of (root as ShadowRoot).children) visit(child, (element) => classifyBg(element));
+  });
+}
+
+// :hover, :focus and :active change computed style with no mutation; these events come before the
+// frame that shows the change, on the element under the pointer or in focus and its ancestors.
+const STATE_EVENTS = ["mouseover", "mouseout", "focusin", "focusout", "mousedown", "mouseup"];
+
+function onStateEvent(event: Event): void {
+  if (mode.kind === "off") return;
+  for (const node of event.composedPath()) if (node instanceof Element) classifyBg(node);
+}
+
+function onLoad(event: Event): void {
+  const target = event.target;
+  if (target instanceof HTMLLinkElement) queueRescan(target.getRootNode());
+}
+
+function listenForBackgrounds(target: Document | ShadowRoot): void {
+  for (const name of STATE_EVENTS) target.addEventListener(name, onStateEvent, { capture: true, passive: true });
+  // load does not bubble; a capture listener on the tree root still sees it.
+  target.addEventListener("load", onLoad, { capture: true, passive: true });
+}
+
 // Document CSS does not reach into shadow roots, so every root adopts this sheet, made from the same
 // content.css; its :host-context selectors follow the off attribute on the document's html element.
 // Frames that do not hide (D-019) register no roots.
@@ -83,27 +275,45 @@ const tracking = topUrl !== null;
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(hidingCss);
 const roots = new Registry<ShadowRoot>();
+const hostRoots = new WeakMap<Element, ShadowRoot>();
 
 function ensureSheet(root: ShadowRoot): void {
   const next = sheetFirst(root.adoptedStyleSheets, sheet);
   if (next !== null) root.adoptedStyleSheets = next;
 }
 
-function registerHost(host: Element): void {
-  if (!(host instanceof HTMLElement) || host.ownerDocument !== document) return;
+function registerHost(host: Element): ShadowRoot | null {
+  if (!(host instanceof HTMLElement) || host.ownerDocument !== document) return null;
   const root = chrome.dom.openOrClosedShadowRoot(host);
   if (root) registerRoot(root);
+  return root ?? null;
 }
+
+// Selectors in page styles can depend on any attribute, so all of them are observed.
+const OBSERVE_TREE: MutationObserverInit = { childList: true, subtree: true, attributes: true };
 
 function registerRoot(root: ShadowRoot): void {
   ensureSheet(root);
   if (!roots.add(root)) return;
-  mutationObserver.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN] });
+  hostRoots.set(root.host, root);
+  mutationObserver.observe(root, OBSERVE_TREE);
   // Hosts inside this root report their own roots here (main-world.ts).
   root.addEventListener(ROOT_EVENT, onRootEvent);
+  listenForBackgrounds(root);
   for (const element of root.querySelectorAll(RELEASABLE)) added(element);
   // Declarative roots nested in this one, and roots attached in it before it was found.
-  for (const element of root.querySelectorAll("*")) checkHost(element);
+  for (const element of root.querySelectorAll("*")) {
+    classifyLater(element);
+    checkHost(element);
+  }
+}
+
+// Inside the MutationObserver callback, elements are collected and classified once at its end.
+let collecting: Set<Element> | null = null;
+
+function classifyLater(element: Element): void {
+  if (collecting !== null) collecting.add(element);
+  else classifyBg(element);
 }
 
 function checkHost(element: Element): void {
@@ -121,6 +331,22 @@ function checkHost(element: Element): void {
 let parserOpen: Element[] = [];
 const parserProbes = new WeakSet<Element>();
 const parserPassed = new Set<Element>();
+
+// While the parser fills a declarative root, nodes it adds there do not move `last`, and the
+// elements it has open inside are the root's last element and that element's last descendants.
+function askOpen(element: Element): void {
+  const root = registerHost(element);
+  if (root !== null) askTail(root);
+}
+
+function askTail(root: ShadowRoot): void {
+  for (let element = root.lastElementChild; element !== null; element = element.lastElementChild) {
+    if (canHostShadow(element.localName)) {
+      const inner = registerHost(element);
+      if (inner !== null) askTail(inner);
+    }
+  }
+}
 
 function nextOpen(last: Node): Element[] {
   const next = openChain(last);
@@ -146,7 +372,9 @@ function setParserOpen(next: Element[]): void {
   for (const element of parserOpen) {
     if (next.includes(element)) continue;
     parserProbes.delete(element);
-    resizeObserver.unobserve(element);
+    // One observation per element: a background element keeps being observed for its box.
+    if (bgState.has(element)) resizeObserver.observe(element, BG_BOX);
+    else resizeObserver.unobserve(element);
   }
   for (const element of next) {
     if (parserProbes.has(element)) continue;
@@ -161,7 +389,10 @@ function setParserOpen(next: Element[]): void {
 // this script hide a root it would hide anyway.
 function onRootEvent(event: Event): void {
   const host = (event as MouseEvent).relatedTarget;
-  if (host instanceof Element) registerHost(host);
+  if (!(host instanceof Element)) return;
+  // A new adoptedStyleSheets list can change the backgrounds inside the root.
+  const root = registerHost(host);
+  if (root !== null) queueRescan(root);
 }
 
 // The two worlds share only the DOM. This detached node is offered to the main world before any
@@ -177,32 +408,75 @@ if (tracking) {
 
 // Microtask after the page's change, before the next paint; it reads no layout.
 const mutationObserver = new MutationObserver((records) => {
-  for (const element of parserOpen) registerHost(element);
-  let last: Node | null = null;
-  for (const record of records) {
-    if (record.type === "childList") {
-      if (record.target === document) syncRoot();
-      const inDocument = record.target.getRootNode() === document;
-      for (const node of record.addedNodes) {
-        forEachReleasable(node, added);
-        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
-        if (inDocument) last = node;
+  const batch = new Set<Element>();
+  collecting = mode.kind === "off" ? null : batch;
+  try {
+    for (const element of parserOpen) askOpen(element);
+    let last: Node | null = null;
+    for (const record of records) {
+      if (record.type === "childList") {
+        if (record.target === document) syncRoot();
+        const inDocument = record.target.getRootNode() === document;
+        if (isSheetOwner(record.target)) queueRescan(record.target.getRootNode());
+        for (const node of record.addedNodes) {
+          forEachReleasable(node, added);
+          if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, batch);
+          if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+          if (inDocument) last = node;
+        }
+        for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
+      } else if (record.attributeName === OFF_ATTR && record.target === document.documentElement) {
+        syncRoot();
+      } else if (record.attributeName === SHOWN) {
+        syncMarker(record.target as Element);
+      } else if (record.attributeName === BG) {
+        syncBg(record.target as Element);
+      } else if (mode.kind !== "off") {
+        changedAttribute(record.target as Element, record.attributeName, batch);
       }
-    } else if (record.attributeName === OFF_ATTR) {
-      if (record.target === document.documentElement) syncRoot();
-    } else if (record.attributeName === SHOWN) {
-      syncMarker(record.target as Element);
     }
+    if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
+  } finally {
+    collecting = null;
   }
-  if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
+  for (const element of batch) classifyBg(element);
 });
-mutationObserver.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN, OFF_ATTR] });
+mutationObserver.observe(document, OBSERVE_TREE);
+
+function isSheetOwner(node: Node): boolean {
+  return node instanceof HTMLStyleElement || node instanceof HTMLLinkElement;
+}
+
+function addedForBackgrounds(element: Element, batch: Set<Element>): void {
+  if (mode.kind !== "off") {
+    visit(element, (inner) => batch.add(inner));
+    if (isSheetOwner(element) || element.querySelector("style, link") !== null) queueRescan(element.getRootNode());
+  } else {
+    // A copied attribute is not ours.
+    if (element.hasAttribute(BG)) element.removeAttribute(BG);
+    for (const inner of element.querySelectorAll(`[${BG}]`)) inner.removeAttribute(BG);
+  }
+}
+
+// An inline style reaches descendants only through custom properties; other attributes can match
+// selectors for the element's descendants and for the roots they host.
+function changedAttribute(element: Element, name: string | null, batch: Set<Element>): void {
+  if (isSheetOwner(element)) queueRescan(element.getRootNode());
+  if (name === "style" && !(element.getAttribute("style") ?? "").includes("--")) batch.add(element);
+  else visit(element, (inner) => batch.add(inner));
+}
+
 if (tracking) {
+  listenForBackgrounds(document);
   document.addEventListener("readystatechange", () => {
-    for (const element of parserOpen) registerHost(element);
-    for (const element of parserPassed) registerHost(element);
+    for (const element of parserOpen) askOpen(element);
+    for (const element of parserPassed) askOpen(element);
     parserPassed.clear();
     setParserOpen([]);
+    // The parser may have stopped anywhere inside a root before it reached a nested host's template.
+    roots.forEach((root) => {
+      for (const element of root.querySelectorAll("*")) checkHost(element);
+    });
   });
 }
 // The html element can carry the off attribute in the page's markup, which no mutation reports.
@@ -215,6 +489,9 @@ function setMode(next: Mode): void {
   // Rescanning gives every element a fresh initial ResizeObserver notification before the next
   // paint, so small icons are released again without blinking.
   resizeObserver.disconnect();
+  observeRound++;
+  deferredObserve.clear();
+  pendingScopes.clear();
   for (const element of parserOpen) resizeObserver.observe(element);
   shown = new WeakSet();
   const scopes: ParentNode[] = [document];
@@ -222,7 +499,18 @@ function setMode(next: Mode): void {
   for (const scope of scopes) {
     for (const element of scope.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
     if (observing()) for (const element of scope.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
+    // Sizes are kept while off, so parts measured large get the icon at once when hiding returns.
+    if (mode.kind === "off") {
+      const marked = [...scope.querySelectorAll(`[${BG}]`)];
+      if (scope === document && document.documentElement?.hasAttribute(BG)) marked.push(document.documentElement);
+      for (const element of marked) {
+        const state = bgState.get(element);
+        if (state !== undefined) state.tokens = "";
+        element.removeAttribute(BG);
+      }
+    }
   }
+  if (mode.kind !== "off") rescanAll();
 }
 
 if (topUrl === null) {
