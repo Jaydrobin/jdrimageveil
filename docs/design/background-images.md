@@ -178,7 +178,9 @@ Completion criteria and why this scope:
 - Not checked here: real sites with hero banners and sprite icons, slow networks (the user's check in desktop Chrome).
 - Expected checking time: about 120 minutes (slow tests 60, performance 30, reviews 30).
 
-## Decisions to add
+## Decisions
+
+Recorded in docs/decisions.md:
 
 - D-030 | Background images of elements and their ::before/::after are hidden from document_start and shown only once classified as released (D-008)
 - D-031 | A background part is released when every layer is a gradient, or when its border box times CSS zoom passes D-021's size test
@@ -206,28 +208,3 @@ Each commit passes the fast tests and machine checks, and from step 4 on the slo
 6. perf-hide.mjs `backgrounds` page.
 7. Fixes from the review, each with its test.
 8. docs/roadmap.md: task 3 done.
-
-## Open decisions
-
-1. How hiding starts.
-   - Recommendation: (a) hide first: every part's background is off from document_start and released after classification, with classification placed where it lands before the next paint (mutation microtask, ResizeObserver callback, animation-frame rescans, pointer and focus listeners), as above. D-008 stays as it is. Sprites and gradients go missing for a frame only when a stylesheet applies before the script can see it, or never come back until a later trigger in the cases under "Gaps".
-   - (b) Scan, then hide: nothing is hidden until the script finds an image part, which then gets a hiding token. Sprites and gradients never go missing, but every background shows until it is found: at load when a stylesheet applies before its `load` event, on hover, on media query changes and on CSSOM changes, the photo paints. D-008 would need a new decision allowing that for backgrounds, and the static rule would change to hide only tokened parts.
-   - (c) Hide first until the document finishes loading and its first full classification, then scan-then-hide for later changes: page loads never flash photos, sprites missing after load never happen, but every background that appears after load shows until found, as in (b), and D-008 would need the same new decision for changes after load.
-   - Changes with the pick: the static rule in content.css, the "Gaps" section, D-008, D-030 and D-031, and the slow-test indicator for late backgrounds (with (b) or (c) it could only check the end state).
-   - Rests on: probes (computed style stays readable under the hiding rule, hover style is readable in the listener, the load-event timing, the read costs); that input events are handled before their frame paints is an assumption.
-2. What is covered.
-   - Recommendation: `background-image` layers other than gradients (url(), image-set() and the rest) are hidden; gradient-only parts are released at any size; ::before and ::after are classified and released like elements; border-image, list-style-image and other pseudo-elements stay shown (D-033).
-   - Other options: also hide gradients on parts above the limit (pages lose gradient buttons and bars, often their only background); hide ::before and ::after first but never release them (saves the 2 to 4 µs per element of pseudo-element reads, but sprite icons drawn in pseudo-elements disappear for good); leave pseudo-elements shown (no cost, but photos placed in ::before overlays show); also hide list-style-image (bullets are icons and their size cannot be measured, so they would stay hidden) or border-image (the icon would need another drawing method).
-   - Changes with the pick: content.css selectors, `bgTokens`, the cost, scenarios 3 and 4, D-033.
-   - Rests on: probes for costs; how often real sites put photos in each place is an assumption.
-3. How the icon is drawn on a hidden background.
-   - Recommendation: a border-image with `fill` (above): keeps the page's background color under the gray, keeps text and children above it, changes no size, and leaves `background-image` readable so a part can be reclassified while hidden.
-   - Other options: replace the background with task 2's `background` shorthand (gray and icon as background layers), which removes the page's background color too (white text on a hero turns unreadable on light pages) and hides what the page wants to paint, so a hidden part could not be released when the page changes its background; or no icon, only removing the photo, which leaves no sign that something was hidden.
-   - Changes with the pick: the icon rule, the reclassification of hidden parts, D-032, the "Gaps" entries about the icon.
-   - Rests on: probes (paint order, layout sizes, SVG sizing).
-4. Which box the size rule measures for backgrounds.
-   - Recommendation: the border box, the area the background paints in; so an element with small content and wide padding cannot release a large photo.
-   - Other option: the content box, as for img (D-021): one rule for all kinds, notified of zoom changes, but an element with small content and large padding paints a large released photo, and an element of height 0 with padding (a common aspect-ratio hero) stays hidden either way.
-   - Changes with the pick: the ResizeObserver box for background elements, `pseudoSize`, the zoom gap, D-031.
-   - Rests on: probes for ResizeObserver boxes and zoom.
-5. Decision entries D-030 to D-033 as written under "Decisions to add".
