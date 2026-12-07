@@ -1,12 +1,15 @@
 import { defaultStore } from "../storage/store";
 import type { Snapshot } from "../storage/schema";
-import { classify, hidingTopUrl, modeFor, OFF, PENDING, sameMode, type Mode } from "./classify";
+import { canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, sameMode, sheetFirst, type Mode } from "./classify";
+import hidingCss from "./content.css";
+import { Registry } from "./roots";
 
 // Attribute names and selectors are shared with src/content/content.css.
 const SHOWN = "data-imageveil-shown";
 const OFF_ATTR = "data-imageveil-off";
 const RELEASABLE = 'img, input[type="image"]';
 
+const topUrl = hidingTopUrl(window);
 let mode: Mode = PENDING;
 let shown = new WeakSet<Element>();
 
@@ -64,20 +67,72 @@ function forEachReleasable(node: Node, callback: (element: Element) => void): vo
   for (const inner of element.querySelectorAll(RELEASABLE)) callback(inner);
 }
 
+// Document CSS does not reach into shadow roots, so every root adopts this sheet, made from the same
+// content.css; its :host-context selectors follow the off attribute on the document's html element.
+// Frames that do not hide (D-019) register no roots.
+const tracking = topUrl !== null;
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(hidingCss);
+const roots = new Registry<ShadowRoot>();
+
+function ensureSheet(root: ShadowRoot): void {
+  const next = sheetFirst(root.adoptedStyleSheets, sheet);
+  if (next !== null) root.adoptedStyleSheets = next;
+}
+
+function registerHost(host: Element): void {
+  if (!(host instanceof HTMLElement) || host.ownerDocument !== document) return;
+  const root = chrome.dom.openOrClosedShadowRoot(host);
+  if (root) registerRoot(root);
+}
+
+function registerRoot(root: ShadowRoot): void {
+  ensureSheet(root);
+  if (!roots.add(root)) return;
+  mutationObserver.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN] });
+  for (const element of root.querySelectorAll(RELEASABLE)) added(element);
+  // Declarative roots nested in this one, and roots attached in it before it was found.
+  for (const element of root.querySelectorAll("*")) checkHost(element);
+}
+
+function checkHost(element: Element): void {
+  if (canHostShadow(element.localName)) registerHost(element);
+}
+
+// The parser attaches a declarative root when it reaches <template shadowrootmode>, and nothing
+// reports it. If it paused between the host and the template, the host is among the elements it
+// still had open: the last node it added and that node's ancestors, asked at its next batch.
+let tail: Node | null = null;
+
+function checkTail(): void {
+  for (let node = tail; node !== null; node = node instanceof ShadowRoot ? node.host : node.parentNode) {
+    if (node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+  }
+  tail = null;
+}
+
 // Microtask after the page's change, before the next paint; it reads no layout.
 const mutationObserver = new MutationObserver((records) => {
+  if (tail !== null) checkTail();
+  let last: Node | null = null;
   for (const record of records) {
     if (record.type === "childList") {
       if (record.target === document) syncRoot();
-      for (const node of record.addedNodes) forEachReleasable(node, added);
+      for (const node of record.addedNodes) {
+        forEachReleasable(node, added);
+        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+        last = node;
+      }
     } else if (record.attributeName === OFF_ATTR) {
       if (record.target === document.documentElement) syncRoot();
     } else if (record.attributeName === SHOWN) {
       syncMarker(record.target as Element);
     }
   }
+  if (tracking && last !== null && document.readyState === "loading") tail = last;
 });
 mutationObserver.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN, OFF_ATTR] });
+if (tracking) document.addEventListener("readystatechange", () => tail !== null && checkTail());
 // The html element can carry the off attribute in the page's markup, which no mutation reports.
 syncRoot();
 
@@ -89,11 +144,14 @@ function setMode(next: Mode): void {
   // paint, so small icons are released again without blinking.
   resizeObserver.disconnect();
   shown = new WeakSet();
-  for (const element of document.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
-  if (observing()) for (const element of document.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
+  const scopes: ParentNode[] = [document];
+  roots.forEach((root) => scopes.push(root));
+  for (const scope of scopes) {
+    for (const element of scope.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
+    if (observing()) for (const element of scope.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
+  }
 }
 
-const topUrl = hidingTopUrl(window);
 if (topUrl === null) {
   setMode(OFF);
 } else {

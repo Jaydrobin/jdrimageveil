@@ -22,6 +22,7 @@ await build({
   format: "iife",
   target: "chrome120",
   sourcemap: true,
+  loader: { ".css": "text" },
   logLevel: "warning",
 });
 await cp(`${root}src/manifest.json`, `${outdir}/manifest.json`);
