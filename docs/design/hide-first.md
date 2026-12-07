@@ -79,13 +79,13 @@ One stylesheet, src/content/content.css, declared in the manifest at document_st
 
 src/content/index.ts, bundled as one classic script (content.js), runs at document_start:
 
-1. Frame check (above). In a frame that must not hide, set the off attribute and stop.
-2. Create the one MutationObserver and the one ResizeObserver at once, before any page script runs. They are never recreated: a page ResizeObserver created later runs after ours in the same rendering step, which the slow tests rely on.
+1. Create the one MutationObserver and the one ResizeObserver at once, before any page script runs. They are never recreated: a page ResizeObserver created later runs after ours in the same rendering step, which the slow tests rely on.
+2. Frame check (above). A frame that must not hide takes the mode `off` for good and never subscribes to settings; the MutationObserver still keeps its off attribute in place.
 3. Subscribe with `defaultStore().watch(listener)`. Until the first snapshot the mode is pending: everything stays hidden and nothing is released. If the first read fails, the gate delivers nothing until the next change, so the page stays hidden (D-008).
 4. Each snapshot maps to a mode: `off` when `enabled` is false or `compileExceptions(snapshot.exceptions).matches(topUrl)`; otherwise `on` with a limit, or `on` with no limit when `iconExemption` is false. Snapshots from damaged or newer data come as defaults from the gate: hiding on, icons released at 48.
 5. On every mode change: set or remove the off attribute; disconnect the ResizeObserver; remove every release marker; when the mode is `on` with a limit, find every img and input[type=image] in the document and observe them. Each observed element gets a fresh initial ResizeObserver notification before the next paint, which releases the small ones again, so small icons do not blink.
 6. MutationObserver on the document (child list, subtree, and the two marker attributes):
-   - Added img or input[type=image], and those inside added subtrees (one `querySelectorAll` per added root): observe them. A copied marker (from `cloneNode` or HTML text) is removed unless the element was released by us.
+   - Added img or input[type=image], and those inside added subtrees (one `querySelectorAll` per added root): observe them when the mode is `on` with a limit. A copied marker (from `cloneNode` or HTML text) is removed unless the element was released by us.
    - A marker attribute changed by the page is set back to our state: released elements keep the marker, hidden ones lose it. The off attribute is set back the same way, and a replaced html element (`document.open()`) gets it again.
    - All of this runs in the microtask after the page's change, before the next paint, and reads no layout.
 7. ResizeObserver callback: for each entry, release or hide by the size rule and write the marker only when the state changes. It runs after layout and before paint, so a released element that grows past the limit is hidden again before a frame shows it large.
@@ -113,7 +113,7 @@ No host_permissions: declared content scripts do not need them, and the install 
 
 ## Gaps
 
-- Images inside shadow roots stay visible. Reaching them needs a hook on shadow-root creation in the page's world (or `chrome.dom.openOrClosedShadowRoot` on every candidate host) and a stylesheet inside each root that the page's own adoptedStyleSheets assignments can drop; that is its own design and probe. It becomes a new roadmap task after task 2.
+- Images inside shadow roots stay visible. Reaching them needs a hook on shadow-root creation in the page's world (or `chrome.dom.openOrClosedShadowRoot` on every candidate host) and a stylesheet inside each root that the page's own adoptedStyleSheets assignments can drop; that is its own design and probe. It is roadmap task 7, worked right after task 2.
 - An inline `!important` style on an img for object-position, object-fit, overflow or background beats the hiding rule.
 - object, embed, svg `<image>` and CSS `content: url()` images stay visible.
 - On pages whose CSP forbids `data:` images, the hidden box has no icon.
@@ -153,7 +153,7 @@ Read failure cannot be produced in a real browser without test hooks in the app,
 
 - `classify`: 0, limit − 1, limit, limit + 1 on each side, fractional sizes, exemption off, null limit.
 - `modeFor`: no snapshot → pending; enabled false → off; exception site → off; iconExemption false → on without limit; otherwise on with iconMaxPx; damaged and newer snapshots behave as defaults.
-- `frameHides`: top frame; same-origin ancestors; a cross-origin parent; readable top behind an unreadable parent; all built from fake window objects whose location getter throws.
+- `hidingTopUrl`: top frame; same-origin ancestors; a cross-origin parent; readable top behind an unreadable parent; all built from fake window objects whose location getter throws.
 
 ## Verification
 
@@ -176,39 +176,21 @@ Completion criteria and why this scope:
 ## Files
 
 - src/content/content.css: the hiding rule and the icon.
-- src/content/classify.ts: `classify`, `modeFor`, `frameHides`. Pure. Tests next to it.
+- src/content/classify.ts: `classify`, `modeFor`, `hidingTopUrl`. Pure. Tests next to it.
 - src/content/index.ts: observers, markers, settings subscription.
 - src/manifest.json, tools/build.mjs (content entry, CSS copy).
 - tests/browser/, vitest.slow.config.ts, package.json (`test:slow`, `playwright`), package-lock.json.
 - tools/repro/perf-hide.mjs.
-- AGENTS.md, docs/guides/verification-scope.md, docs/guides/browser-scripts.md and their docs/ko/ translations; docs/decisions.md; docs/roadmap.md (task 2 done, the shadow-root task row, the References row pointing here).
+- AGENTS.md, docs/guides/verification-scope.md, docs/guides/browser-scripts.md and their docs/ko/ translations; docs/decisions.md; docs/roadmap.md (task 2 done, task 7 for shadow roots, the References row pointing here).
 
 ## Commit order
 
 Each commit passes the fast tests and machine checks.
 
 1. This design doc.
-2. Decision entries and the roadmap row for the shadow-root task.
+2. Decision entries and the roadmap row for the shadow-root task (task 7).
 3. src/content/classify.ts and its tests.
 4. content.css, index.ts, manifest and build: hiding goes live.
 5. Playwright dependency, slow-test config, server, helpers and scenarios; AGENTS.md section 10 and 11 lines and the guides' baseline values, with translations.
 6. tools/repro/perf-hide.mjs.
 7. docs/roadmap.md: task 2 done, the References row.
-
-## Open decisions
-
-Each item: recommendation; other options; what changes with the pick; whether the recommendation rests on verified facts or assumptions.
-
-1. Frame scope. Recommended: all frames; hide only where the frame and all its ancestors are same-origin with it; exceptions judged by the top URL. Other: top document only (same-origin iframes, srcdoc and about:blank frames show their images; no frame logic). Changes: the manifest's all_frames and match_origin_as_fallback, the `frameHides` rule and tests, scenario 5. Facts: the frame behavior was probed.
-2. Elements hidden. Recommended: img (picture included), input[type=image], video; inline svg treated as complex as a whole and never hidden; object, embed, svg `<image>` and CSS `content: url()` left visible. Other: also hide object, embed and svg `<image>` with `visibility: hidden` (a blank area with no icon, and object/embed may hold documents or plugins, not only images). Changes: the CSS selectors, scenario 1, the Gaps list. Facts: probed which elements the rule hides; how often the left-out kinds carry photos is an assumption.
-3. Shadow roots. Recommended: not in this task; add a roadmap task "Hide media inside shadow roots" (Risky, after task 2). Other: open roots only in this task (from the MutationObserver, with a stylesheet per root; closed roots and roots attached after insertion are missed); or leave it as an accepted gap with no task. Changes: roadmap rows, a decision entry, this task's size. Facts: document CSS does not reach shadow roots (probed); how common shadow-root photos are on the sites you visit is an assumption.
-4. Browser test tool. Recommended: Playwright (`playwright` 1.63.0, exact-pinned dev dependency) driven by Vitest. Other: `@playwright/test` as a second runner (its own timeouts and reports, two runners to learn); or Node built-ins with a DevTools protocol helper (no dependency, but the helper, extension service worker attach and screenshots are written by hand, and a Chromium still has to be downloaded by hand). Changes: package.json and package-lock.json, the decision entry, the slow-test commands. Facts: Playwright with `channel: 'chromium'` loads the extension (task 1 and this task's probes); that branded Chrome refuses `--load-extension` is an assumption; on your PC, `npx playwright install chromium` downloads the browser once.
-5. Icon drawing and colors. Recommended: own drawing of a torn picture frame with a sun and hills, `#8c8c8c` strokes on translucent gray `rgb(128 128 128 / 0.16)`, at most 32 px and shrinking with small boxes, no border; whether the broken-icon style follows the stored backgroundColor is left to task 4. Other: a shape close to Chrome's own broken-image icon; opaque `#eeeeee` (the stored backgroundColor default) background, which reads as a bright box on dark sites; a 1 px border (inset box-shadow). Changes: content.css only; easy to undo. Facts: rendered on light and dark synthetic pages; the look on your display is for you to check.
-6. How the icon ships. Recommended: `data:` URL inside the CSS; no manifest change; strict-CSP pages show the gray box without the icon. Other: an SVG file exposed with web_accessible_resources: the icon shows under any CSP, but any page can detect the extension by loading that fixed URL, and it adds a section 11 risk field. Changes: manifest, build copy, CSS URL. Facts: both behaviors probed under `img-src 'self'`.
-7. How img and video are hidden. Recommended: move the pixels out with object-fit/object-position and paint the icon as the background, in the first cascade layer with `!important`; layout size, clicks, links and video controls stay as they are. Other: `visibility: hidden` or `opacity: 0` (no icon, and opacity also blanks the background); overlay elements inserted into the page (changes the DOM and the page's layout and clicks); `content: url(icon)` (replaces the image and changes its intrinsic size, so layout shifts). Changes: content.css, scenario 1 and 3. Facts: probed, including the cascade fights; only inline `!important` wins over it.
-8. Size basis. Recommended: rendered content box only. Other: natural size only (stretched small files are released, 2x icons hidden); both rendered and natural must be small (2x and 3x icons hidden). Changes: `classify` and its tests, observing image load events for natural size. Facts: ResizeObserver behavior probed; how icons are served on your sites is an assumption.
-9. Width and height. Recommended: both at most iconMaxPx; no schema change. Other: area at most iconMaxPx² (a 200x10 banner is released); a stored area value (schema version 2 with migration). Changes: `classify`; for the stored option, the storage schema and a fixture. Facts: none needed; the choice is product behavior.
-10. Logos larger than the limit. Recommended: stay hidden; only type and size decide (D-011). Other: an extra rule (for example, inside header or a link to "/"), which widens D-011 and needs its own decision. Changes: `classify` inputs and a new decision. Facts: none needed.
-11. Video. Recommended: always hidden whatever its size. Other: same size rule as img (tiny videos used as animated icons would show). Changes: one selector and its scenario. Facts: none needed.
-12. host_permissions. Recommended: none; content_scripts matches `<all_urls>` alone. Other: also `host_permissions: ["<all_urls>"]` (same warning, but grants host access the extension does not use). Changes: manifest only. Facts: archived docs say content-script matches trigger the warning and need no host permission; the exact current wording is for your install check.
-13. Baseline values listed under "Baseline values this task fills": recommended as written there (fix cap 3 attempts, 20 runs, 40 minutes; slow-scenario limit 30 seconds, adjusted to the measured slowest scenario with margin). Other: any other caps. Changes: the guides' baseline lines only. Facts: the caps are judgment; the scenario limit is set from measurement.

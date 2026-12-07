@@ -74,10 +74,11 @@ The task that checks a source writes the findings in its design doc and puts tha
 | 0 | Record the product plan and roadmap | Light | none | none | done |
 | 1 | Settings storage and exception-domain matching | Risky | 0 | none | done |
 | 2 | Hide first and release small icons | Risky | 1 | local check | planned |
+| 7 | Hide media inside shadow roots | Risky | 2 | local check | planned |
 | 3 | Hide CSS background images | Risky | 2 | local check | planned |
 | 4 | Hiding styles and Alt preview | Risky | 3 | local check | planned |
 | 5 | Popup, options, pause and shortcuts | Risky | 2 (can run alongside 3 and 4) | local check | planned |
-| 6 | Settings backup and first-release wrap-up | Risky | 1 to 5 | local check | planned |
+| 6 | Settings backup and first-release wrap-up | Risky | 1 to 5, 7 | local check | planned |
 
 - The row order is the order of work. A number is a label: it does not change when the order changes or tasks are added.
 - Grades are expected grades. Each task's session sets the grade again under AGENTS.md principle 4.
@@ -89,6 +90,7 @@ The task that checks a source writes the findings in its design doc and puts tha
 
 - 1: Stores every setting listed under Data, with defaults, in chrome.storage.local (D-003), and lets every open tab learn of a change at once. Matches a page against the exception-domain list. No UI.
 - 2: A content script hides img, picture and video with its poster from document_start (D-008), releases small icons under the configured size limit, and leaves exception sites and the globally-off state unhidden. Decides which inline svg counts as complex (D-009). As the first task that changes page behavior, it chooses the browser test tool as a decision entry and fills the slow-test lines of AGENTS.md section 10.
+- 7: Hides img and video inside open and closed shadow roots, including roots attached after their host is inserted, with the size rule of task 2 (D-026).
 - 3: Hides CSS background images, including those set or changed after load.
 - 4: Adds the blur and solid-fill styles next to the broken-image icon, blur strength, solid and background colors, and the preview that shows one image while the chosen modifier key is held over it.
 - 5: Popup with one-click add and remove of the current site's domain, global and current-tab pause, a keyboard shortcut for pause, and the options page. The options page gets controls for the settings that exist when task 5 merges; a task that merges later and adds a setting adds its control.
