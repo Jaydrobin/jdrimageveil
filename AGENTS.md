@@ -121,12 +121,13 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 Places where defects hide easily, and why.
 
 - src/manifest.json permissions, host_permissions, content_scripts, content_security_policy and web_accessible_resources: they are the security promise users accept at install, and a widened permission or exposed resource is easy to miss in a diff.
-- Storage code and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
+- Storage code (src/storage/) and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
 - The page-hiding path of the content scripts (planned under src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
-- Exception-list domain matching: a wrong match turns hiding off on sites the user did not choose.
+- Exception-list domain matching (src/storage/exceptions.ts): a wrong match turns hiding off on sites the user did not choose.
 
 ## 12. Repository invariants
 
 - The extension sends no network requests and loads no remote code; everything it uses ships in the package (D-007). tools/check_code.py checks src/ for network APIs and remote URLs.
 - Settings and the exception list stay in chrome.storage.local and never go to chrome.storage.sync or anywhere off the device (D-003). tools/check_code.py checks src/ for chrome.storage.sync.
+- Only src/storage/ touches chrome.storage, and its writes run under one Web Lock from extension contexts (D-016). tools/check_code.py checks src/ for chrome.storage and navigator.locks outside src/storage/.
 - Hide first: images and videos are hidden from document_start and revealed only once classified as exempt; an element whose classification is pending or failed stays hidden (D-008).

@@ -61,7 +61,7 @@ Task splitting and order are set by the Tasks section below.
 
 | Source | What to check | Checked by | Findings |
 |---|---|---|---|
-| Chrome for Developers, Manifest V3 | chrome.storage.local quota and when its data is deleted | task 1, before implementing | not checked yet |
+| Chrome for Developers, Manifest V3 | chrome.storage.local quota and when its data is deleted | task 1, before implementing | docs/design/settings-and-exceptions.md |
 | Chrome for Developers, Manifest V3 | permission model; how content scripts at document_start are injected | task 2, before implementing | not checked yet |
 | Chrome Web Store program policies | review of the <all_urls> permission; privacy policy requirements | a later release, before moving to public distribution | not checked yet |
 
@@ -72,7 +72,7 @@ The task that checks a source writes the findings in its design doc and puts tha
 | # | Name | Expected grade | Depends on | Local | Status |
 |---|---|---|---|---|---|
 | 0 | Record the product plan and roadmap | Light | none | none | done |
-| 1 | Settings storage and exception-domain matching | Risky | 0 | none | planned |
+| 1 | Settings storage and exception-domain matching | Risky | 0 | none | done |
 | 2 | Hide first and release small icons | Risky | 1 | local check | planned |
 | 3 | Hide CSS background images | Risky | 2 | local check | planned |
 | 4 | Hiding styles and Alt preview | Risky | 3 | local check | planned |

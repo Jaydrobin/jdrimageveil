@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "revision": 42,
+  "settings": {
+    "enabled": false,
+    "style": "blur",
+    "blurPx": 35,
+    "solidColor": "#336699",
+    "backgroundColor": "#102030",
+    "iconExemption": false,
+    "iconMaxPx": 96,
+    "previewKey": "shift"
+  },
+  "exceptions": ["mail.example.com", "*.corp.example.org", "localhost", "192.168.0.10", "[::1]", "xn--bcher-kva.example"]
+}
