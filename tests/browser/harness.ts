@@ -195,3 +195,48 @@ export async function redPixels(browser: Browser, page: Page, boxes: Box[], name
 }
 
 export const VIEWPORT: Box = { x: 0, y: 0, width: 1280, height: 800 };
+
+// Elements inside shadow roots, open or closed, that the test page watches (__iv.find in pages.ts).
+type DeepWindow = { __iv: { find(id: string): Element | null; roots: ShadowRoot[]; sync: string[] } };
+
+export async function isHiddenDeep(scope: Scope, id: string): Promise<boolean> {
+  return scope.evaluate(
+    ([elementId, attr]) => {
+      const element = (window as unknown as DeepWindow).__iv.find(elementId as string);
+      if (element === null) throw new Error(`missing #${elementId}`);
+      return getComputedStyle(element).objectPosition === "-100000px -100000px" && !element.hasAttribute(attr as string);
+    },
+    [id, SHOWN] as const,
+  );
+}
+
+export async function waitShownDeep(scope: Scope, id: string, shown: boolean): Promise<void> {
+  await scope.waitForFunction(
+    ([elementId, attr, want]) => (window as unknown as DeepWindow).__iv.find(elementId as string)?.hasAttribute(attr as string) === want,
+    [id, SHOWN, shown] as const,
+  );
+}
+
+export async function waitImagesCompleteDeep(scope: Scope): Promise<void> {
+  await scope.waitForFunction(() => {
+    const iv = (window as unknown as DeepWindow).__iv;
+    const images = [...document.images, ...iv.roots.flatMap((root) => [...root.querySelectorAll("img")])];
+    return images.every((image) => image.complete);
+  });
+}
+
+export async function boxesDeep(page: Page, ids: string[]): Promise<Box[]> {
+  return page.evaluate((elementIds) => {
+    const iv = (window as unknown as DeepWindow).__iv;
+    return elementIds.map((elementId) => {
+      const element = iv.find(elementId);
+      if (element === null) throw new Error(`missing #${elementId}`);
+      const rect = element.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    });
+  }, ids);
+}
+
+export async function syncChecks(page: Scope): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as DeepWindow).__iv.sync);
+}

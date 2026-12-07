@@ -19,20 +19,56 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
     for (const e of entries) {
       const t = e.target, zoom = t.currentCSSZoom ?? 1, w = e.contentRect.width * zoom, h = e.contentRect.height * zoom;
       __iv.seen[t.id] = w + "x" + h;
-      if (!__iv.check) continue;
+      // A detached element paints nothing and has no computed style.
+      if (!__iv.check || !t.isConnected) continue;
       const small = t.tagName !== "VIDEO" && w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
       const hidden = getComputedStyle(t).objectPosition === HIDDEN && !t.hasAttribute("data-imageveil-shown");
       if (!small && !hidden) __iv.violations.push({ id: t.id, w, h });
     }
   });
   const sel = 'img, input[type="image"], video';
-  new MutationObserver((records) => {
-    for (const r of records) for (const n of r.addedNodes) {
-      if (n.nodeType !== 1) continue;
-      if (n.matches(sel)) ro.observe(n, { box: "device-pixel-content-box" });
-      n.querySelectorAll(sel).forEach((x) => ro.observe(x, { box: "device-pixel-content-box" }));
+  // Shadow roots: the page passes the roots it attaches to watch(); declarative roots are found on
+  // their host, closed ones through ElementInternals the host keeps (x-dsd below).
+  __iv.roots = [];
+  const rootOf = (n) => n.shadowRoot || (n._internals && n._internals.shadowRoot) || null;
+  const visit = (n) => {
+    if (n.nodeType !== 1) return;
+    for (const x of [n, ...n.querySelectorAll("*")]) {
+      if (x.matches(sel)) ro.observe(x, { box: "device-pixel-content-box" });
+      const root = rootOf(x);
+      if (root) __iv.watch(root);
     }
-  }).observe(document, { childList: true, subtree: true });
+  };
+  const mo = new MutationObserver((records) => {
+    for (const r of records) for (const n of r.addedNodes) visit(n);
+  });
+  mo.observe(document, { childList: true, subtree: true });
+  __iv.watch = (root) => {
+    if (__iv.roots.includes(root)) return;
+    __iv.roots.push(root);
+    mo.observe(root, { childList: true, subtree: true });
+    for (const n of root.children) visit(n);
+  };
+  __iv.find = (id) => {
+    const found = document.getElementById(id);
+    if (found) return found;
+    for (const root of __iv.roots) {
+      const inner = root.getElementById(id);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  // Attaches a root and fills it, recording whether its first img computes as hidden right away
+  // (only for a connected host: a detached element has no computed style).
+  __iv.sync = [];
+  __iv.make = (host, mode, html) => {
+    const root = host.attachShadow({ mode });
+    root.innerHTML = html;
+    __iv.watch(root);
+    const first = root.querySelector("img");
+    if (first && host.isConnected) __iv.sync.push(first.id + ":" + (getComputedStyle(first).objectPosition === HIDDEN));
+    return root;
+  };
 })();
 </script>`;
 
@@ -100,12 +136,114 @@ const PAGES: Record<string, PageBuilder> = {
     ),
   wrap: (_q, port) => page("", `<iframe name="back" src="http://localhost:${port}/page/inner" width="300" height="160"></iframe>`),
   inner: () => page("", `${img("icon", 20, 20)} ${img("big", 120, 90)}`),
+
+  // Shadow roots (task 7). Ids are unique across roots; __iv.find reaches every watched root.
+  "shadow-kinds": () =>
+    page(
+      "",
+      `<div id="open-host"></div><div id="closed-host"></div>
+<div id="slot-host"><img id="slotted" src="/img?w=200&h=150"></div>
+<script>
+__iv.make(document.getElementById("open-host"), "open", ${JSON.stringify(shadowKinds("o-"))});
+__iv.make(document.getElementById("closed-host"), "closed", ${JSON.stringify(shadowKinds("c-"))});
+__iv.make(document.getElementById("slot-host"), "open", "<slot></slot>");
+</script>`,
+    ),
+  // A root attached to a host already in the document, and custom elements upgraded by a later define.
+  "shadow-late": () =>
+    page(
+      "",
+      `<div id="late-host"></div><x-up id="up-open"></x-up><x-up id="up-closed" data-mode="closed"></x-up>
+<script>
+window.__defineUp = () => customElements.define("x-up", class extends HTMLElement {
+  constructor() { super(); __iv.make(this, this.dataset.mode || "open", \`<img id="\${this.id}-img" src="/img?w=200&h=150">\`); }
+});
+</script>`,
+    ),
+  "shadow-decl": () =>
+    page(
+      DSD,
+      // Scripts inside the roots run in the parser batch that adds the images, so the indicator
+      // watches each root before a frame can paint it, wherever the parser happens to stop.
+      `<div id="d-open"><template shadowrootmode="open"><img id="d-open-img" src="/img?w=200&h=150"><script>__iv.watch(document.getElementById("d-open").shadowRoot)</script><div id="d-nested"><template shadowrootmode="open"><img id="d-nested-img" src="/img?w=200&h=150"><script>__iv.watch(document.getElementById("d-open").shadowRoot.getElementById("d-nested").shadowRoot)</script></template></div></template></div>
+<x-dsd id="d-closed"><template shadowrootmode="closed"><img id="d-closed-img" src="/img?w=200&h=150"><script>__iv.watch(document.getElementById("d-closed")._internals.shadowRoot)</script></template></x-dsd>`,
+    ),
+  // A root inside a closed root, and a host given its root while detached and inserted later.
+  "shadow-nested": () =>
+    page(
+      "",
+      `<div id="outer"></div>
+<script>
+const outerRoot = __iv.make(document.getElementById("outer"), "closed", '<div id="inner"></div>');
+__iv.make(outerRoot.getElementById("inner"), "open", '<img id="inner-img" src="/img?w=200&h=150">');
+window.__detached = document.createElement("div");
+__detached.id = "det";
+__iv.make(__detached, "closed", '<img id="det-img" src="/img?w=200&h=150">');
+</script>`,
+    ),
+  "shadow-lit": () => page(LIT, `<x-lit id="lit-open"></x-lit><x-lit id="lit-closed" data-mode="closed"></x-lit>`),
+  "shadow-grow": () =>
+    page(
+      "",
+      `<div id="grow-host"></div>
+<script>__iv.make(document.getElementById("grow-host"), "closed", '<img id="sg" src="/img?w=32&h=32" style="width:32px;height:32px">');</script>`,
+    ),
+  "shadow-frames": (_q, port) =>
+    page(
+      "",
+      `<iframe name="same" src="/page/shadow-kinds" width="600" height="300"></iframe>
+<iframe name="cross" src="http://127.0.0.1:${port}/page/shadow-kinds" width="600" height="300"></iframe>`,
+    ),
 };
+
+function shadowKinds(prefix: string): string {
+  return `<img id="${prefix}img" src="/img?w=200&h=150"><picture><source srcset="/img?w=200&h=150"><img id="${prefix}pic" src="/img?w=10&h=10&c=0000ff"></picture><input id="${prefix}input" type="image" src="/img?w=120&h=90" alt=""><video id="${prefix}poster" width="160" height="120" poster="/img?w=160&h=120"></video>`;
+}
+
+// Keeps its ElementInternals, so the page and the indicator can reach a closed declarative root.
+const DSD = `<script>customElements.define("x-dsd", class extends HTMLElement { constructor() { super(); this._internals = this.attachInternals(); } });</script>`;
+
+// Assigns its own adoptedStyleSheets right after attachShadow, as Lit and FAST do, with unlayered
+// !important rules that would show the image if they won.
+const LIT = `<script>
+window.__hostile = new CSSStyleSheet();
+__hostile.replaceSync("img { object-position: 0 0 !important; object-fit: fill !important; background: none !important; overflow: visible !important; }");
+window.__litRoots = {};
+// Like Lit, the root is made on first connection, when the parser has set the attributes.
+customElements.define("x-lit", class extends HTMLElement {
+  connectedCallback() {
+    if (__litRoots[this.id]) return;
+    const root = this.attachShadow({ mode: this.dataset.mode || "open" });
+    root.adoptedStyleSheets = [__hostile];
+    root.innerHTML = \`<img id="\${this.id}-icon" src="/img?w=24&h=24"> <img id="\${this.id}-big" src="/img?w=200&h=150">\`;
+    __iv.watch(root);
+    __litRoots[this.id] = root;
+  }
+});
+</script>`;
 
 export interface Response {
   status: number;
   type: string;
   body: string;
+  // Sent before body, with a pause between parts (node.mjs).
+  parts?: string[];
+}
+
+// The parser stops between the host and its <template shadowrootmode>, so the root is attached in a
+// later parser batch than the host's insertion. The script inside the root lets the indicator watch
+// the image in the same batch that adds it, before any frame can paint it. Padding makes each part
+// reach the parser on its own.
+const PAD = " ".repeat(4096);
+
+function splitDeclarative(): string[] {
+  const watch = (id: string) => `<script>__iv.watch(document.getElementById("${id}").shadowRoot)</script>`;
+  const [head, tail] = page("", "@@").split("@@") as [string, string];
+  return [
+    `${head}<p>start</p>${PAD}<div id="split-host">`,
+    `<template shadowrootmode="open"><img id="split-img" src="/img?w=200&h=150">${watch("split-host")}${PAD}`,
+    `</template></div><p>end</p>${tail}`,
+  ];
 }
 
 export function respond(pathname: string, query: URLSearchParams, port: number): Response {
@@ -119,6 +257,7 @@ export function respond(pathname: string, query: URLSearchParams, port: number):
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/></svg>`,
     };
   }
+  if (pathname === "/stream/split-declarative") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitDeclarative() };
   const builder = pathname.startsWith("/page/") ? PAGES[pathname.slice("/page/".length)] : undefined;
   if (builder === undefined) return { status: 404, type: "text/plain", body: "" };
   return { status: 200, type: "text/html; charset=utf-8", body: builder(query, port) };
