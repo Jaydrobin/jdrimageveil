@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
-import { canHostShadow, classify, hidingTopUrl, modeFor, sameMode, sheetFirst, type FrameLike } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, pseudoSize, sameMode, sheetFirst, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
 
 describe("classify", () => {
   it.each([
@@ -139,5 +139,120 @@ describe("sheetFirst", () => {
   it("moves the sheet first when the page put its own sheets before it, keeping their order", () => {
     expect(sheetFirst(["a", "s"], "s")).toEqual(["s", "a"]);
     expect(sheetFirst(["a", "b", "s", "c"], "s")).toEqual(["s", "a", "b", "c"]);
+  });
+});
+
+describe("backgroundKind", () => {
+  it.each([
+    ["none", "none"],
+    ["", "none"],
+    ["linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))", "gradient"],
+    ["radial-gradient(circle, red, blue)", "gradient"],
+    ["conic-gradient(from 0deg, red, blue)", "gradient"],
+    ["repeating-linear-gradient(45deg, red 0px, blue 10px)", "gradient"],
+    ["repeating-radial-gradient(red, blue)", "gradient"],
+    ["repeating-conic-gradient(red 0deg, blue 10deg)", "gradient"],
+    ["-webkit-linear-gradient(top, red, blue)", "gradient"],
+    ["-webkit-gradient(linear, 0 0, 0 100%, from(red), to(blue))", "gradient"],
+    ['url("https://a.example/x.png")', "image"],
+    ['image-set(url("a.png") 1x, url("b.png") 2x)', "image"],
+    ['-webkit-image-set(url("a.png") 1x)', "image"],
+    ['cross-fade(url("a.png") 50%, linear-gradient(red, blue))', "image"],
+    ["paint(checker)", "image"],
+    ['linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url("hero.jpg")', "image"],
+    ["linear-gradient(red, blue), none, radial-gradient(red, blue)", "gradient"],
+    ['url("a,linear-gradient(red, blue)")', "image"],
+    ['url("a\\"),b.png")', "image"],
+    ['linear-gradient(red, blue), url("x(1),y.png")', "image"],
+  ])("%s → %s", (value, kind) => {
+    expect(backgroundKind(value)).toBe(kind);
+  });
+});
+
+describe("pseudoSize", () => {
+  const box = (over: Partial<BoxStyle> = {}): BoxStyle => ({
+    width: "12px",
+    height: "10px",
+    paddingTop: "1px",
+    paddingRight: "2px",
+    paddingBottom: "3px",
+    paddingLeft: "4px",
+    borderTopWidth: "1px",
+    borderRightWidth: "1px",
+    borderBottomWidth: "1px",
+    borderLeftWidth: "1px",
+    ...over,
+  });
+
+  it("adds padding and border to the content size", () => {
+    expect(pseudoSize(box(), 1)).toEqual({ width: 20, height: 16 });
+  });
+
+  it("scales by zoom", () => {
+    expect(pseudoSize(box(), 2)).toEqual({ width: 40, height: 32 });
+  });
+
+  it("has no size when a value is not in px", () => {
+    expect(pseudoSize(box({ width: "auto" }), 1)).toBeNull();
+    expect(pseudoSize(box({ height: "auto" }), 1)).toBeNull();
+  });
+
+  it("keeps fractions", () => {
+    expect(pseudoSize(box({ width: "10.5px", paddingLeft: "0px", paddingRight: "0px", borderLeftWidth: "0px", borderRightWidth: "0px" }), 1)?.width).toBe(10.5);
+  });
+});
+
+describe("bgTokens", () => {
+  const none: PartInfo = { kind: "none", size: undefined, plain: false };
+  const parts = (over: Partial<Record<Part, PartInfo>>) => ({ self: none, before: none, after: none, ...over });
+  const image = (size: PartInfo["size"], plain = false): PartInfo => ({ kind: "image", size, plain });
+  const gradient: PartInfo = { kind: "gradient", size: undefined, plain: false };
+  const on = (maxPx: number | null): Mode => ({ kind: "on", maxPx });
+
+  it("writes nothing for parts without a background", () => {
+    expect(bgTokens(parts({}), on(48))).toBe("");
+  });
+
+  it("writes nothing in mode off", () => {
+    expect(bgTokens(parts({ self: gradient, before: image({ width: 10, height: 10 }) }), OFF)).toBe("");
+  });
+
+  it("releases gradients at any size, pending included", () => {
+    expect(bgTokens(parts({ self: gradient }), PENDING)).toBe("shown-self");
+    expect(bgTokens(parts({ after: gradient }), on(null))).toBe("shown-after");
+    expect(bgTokens(parts({ before: { kind: "gradient", size: { width: 900, height: 900 }, plain: false } }), on(48))).toBe("shown-before");
+  });
+
+  it("keeps images hidden without the icon while pending", () => {
+    expect(bgTokens(parts({ self: image({ width: 10, height: 10 }) }), PENDING)).toBe("");
+  });
+
+  it("keeps images hidden without the icon until measured", () => {
+    expect(bgTokens(parts({ self: image(undefined) }), on(48))).toBe("");
+  });
+
+  it.each([
+    [{ width: 48, height: 48 }, "shown-self"],
+    [{ width: 49, height: 48 }, "icon-self"],
+    [{ width: 48, height: 49 }, "icon-self"],
+    [{ width: 0, height: 0 }, "icon-self"],
+    [{ width: 0, height: 20 }, "icon-self"],
+    [null, "icon-self"],
+  ])("measured %j under 48 → %s", (size, tokens) => {
+    expect(bgTokens(parts({ self: image(size) }), on(48))).toBe(tokens);
+  });
+
+  it("draws no icon on plain parts", () => {
+    expect(bgTokens(parts({ self: image({ width: 300, height: 200 }, true) }), on(48))).toBe("");
+    expect(bgTokens(parts({ self: image(undefined, true) }), on(null))).toBe("");
+    expect(bgTokens(parts({ self: image({ width: 10, height: 10 }, true) }), on(48))).toBe("shown-self");
+  });
+
+  it("draws the icon on every image without a limit, measured or not", () => {
+    expect(bgTokens(parts({ self: image(undefined), after: image({ width: 10, height: 10 }) }), on(null))).toBe("icon-self icon-after");
+  });
+
+  it("lists each part on its own", () => {
+    expect(bgTokens(parts({ self: image({ width: 300, height: 200 }), before: gradient, after: image({ width: 12, height: 12 }) }), on(48))).toBe("icon-self shown-before shown-after");
   });
 });

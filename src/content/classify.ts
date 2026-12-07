@@ -54,3 +54,97 @@ export function canHostShadow(localName: string): boolean {
 export function sheetFirst<T>(list: readonly T[], sheet: T): T[] | null {
   return list[0] === sheet ? null : [sheet, ...list.filter((item) => item !== sheet)];
 }
+
+export type BgKind = "none" | "gradient" | "image";
+
+const GRADIENT = /^(?:-webkit-)?(?:repeating-)?(?:linear|radial|conic)-gradient\(|^-webkit-gradient\(/i;
+
+// From a computed background-image. A part is a gradient only if every layer is; any other image
+// function (url(), image-set(), cross-fade(), paint()) can carry a photo, so it counts as an image.
+export function backgroundKind(value: string): BgKind {
+  let kind: BgKind = "none";
+  for (const layer of splitLayers(value)) {
+    if (layer === "" || layer === "none") continue;
+    if (!GRADIENT.test(layer)) return "image";
+    kind = "gradient";
+  }
+  return kind;
+}
+
+// Commas inside functions and quoted strings do not separate layers.
+function splitLayers(value: string): string[] {
+  const layers: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i];
+    if (quote !== "") {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === "," && depth === 0) {
+      layers.push(value.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  layers.push(value.slice(start).trim());
+  return layers;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface BoxStyle {
+  width: string;
+  height: string;
+  paddingTop: string;
+  paddingRight: string;
+  paddingBottom: string;
+  paddingLeft: string;
+  borderTopWidth: string;
+  borderRightWidth: string;
+  borderBottomWidth: string;
+  borderLeftWidth: string;
+}
+
+// A pseudo-element's border box in CSS px, from its computed style, or null when a value is not
+// in px: an inline pseudo-element reports width auto and has no box to measure.
+export function pseudoSize(style: BoxStyle, zoom: number): Size | null {
+  const px = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : Number.NaN);
+  const width = px(style.width) + px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+  const height = px(style.height) + px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+  if (Number.isNaN(width) || Number.isNaN(height)) return null;
+  return { width: width * zoom, height: height * zoom };
+}
+
+export const PARTS = ["self", "before", "after"] as const;
+export type Part = (typeof PARTS)[number];
+
+export interface PartInfo {
+  kind: BgKind;
+  // undefined: not measured yet; null: no measurable box.
+  size: Size | null | undefined;
+  // No icon: an inline box would cut it into line fragments; on html or body it would tint the page.
+  plain: boolean;
+}
+
+// The value of data-imageveil-bg (D-030 to D-032). A gradient is released in every mode but off;
+// an image waits hidden without the icon until it is measured, so a sprite never shows the icon.
+export function bgTokens(parts: Readonly<Record<Part, PartInfo>>, mode: Mode): string {
+  if (mode.kind === "off") return "";
+  const tokens: string[] = [];
+  for (const part of PARTS) {
+    const { kind, size, plain } = parts[part];
+    if (kind === "gradient") tokens.push(`shown-${part}`);
+    if (kind !== "image" || mode.kind !== "on") continue;
+    if (mode.maxPx !== null && size === undefined) continue;
+    if (mode.maxPx !== null && size && classify(size.width, size.height, mode.maxPx)) tokens.push(`shown-${part}`);
+    else if (!plain) tokens.push(`icon-${part}`);
+  }
+  return tokens.join(" ");
+}
