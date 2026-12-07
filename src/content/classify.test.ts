@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, pseudoSize, sameMode, sheetFirst, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, cssBoxSize, sameMode, sheetFirst, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
 
 describe("classify", () => {
   it.each([
@@ -169,8 +169,9 @@ describe("backgroundKind", () => {
   });
 });
 
-describe("pseudoSize", () => {
+describe("cssBoxSize", () => {
   const box = (over: Partial<BoxStyle> = {}): BoxStyle => ({
+    boxSizing: "content-box",
     width: "12px",
     height: "10px",
     paddingTop: "1px",
@@ -185,20 +186,25 @@ describe("pseudoSize", () => {
   });
 
   it("adds padding and border to the content size", () => {
-    expect(pseudoSize(box(), 1)).toEqual({ width: 20, height: 16 });
+    expect(cssBoxSize(box(), 1)).toEqual({ width: 20, height: 16 });
+  });
+
+  it("takes border-box sizes as they are", () => {
+    expect(cssBoxSize(box({ boxSizing: "border-box" }), 1)).toEqual({ width: 12, height: 10 });
+    expect(cssBoxSize(box({ boxSizing: "border-box", width: "auto" }), 1)).toBeNull();
   });
 
   it("scales by zoom", () => {
-    expect(pseudoSize(box(), 2)).toEqual({ width: 40, height: 32 });
+    expect(cssBoxSize(box(), 2)).toEqual({ width: 40, height: 32 });
   });
 
   it("has no size when a value is not in px", () => {
-    expect(pseudoSize(box({ width: "auto" }), 1)).toBeNull();
-    expect(pseudoSize(box({ height: "auto" }), 1)).toBeNull();
+    expect(cssBoxSize(box({ width: "auto" }), 1)).toBeNull();
+    expect(cssBoxSize(box({ height: "auto" }), 1)).toBeNull();
   });
 
   it("keeps fractions", () => {
-    expect(pseudoSize(box({ width: "10.5px", paddingLeft: "0px", paddingRight: "0px", borderLeftWidth: "0px", borderRightWidth: "0px" }), 1)?.width).toBe(10.5);
+    expect(cssBoxSize(box({ width: "10.5px", paddingLeft: "0px", paddingRight: "0px", borderLeftWidth: "0px", borderRightWidth: "0px" }), 1)?.width).toBe(10.5);
   });
 });
 

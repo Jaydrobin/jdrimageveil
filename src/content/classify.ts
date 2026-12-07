@@ -100,6 +100,7 @@ export interface Size {
 }
 
 export interface BoxStyle {
+  boxSizing: string;
   width: string;
   height: string;
   paddingTop: string;
@@ -112,12 +113,14 @@ export interface BoxStyle {
   borderLeftWidth: string;
 }
 
-// A pseudo-element's border box in CSS px, from its computed style, or null when a value is not
-// in px: an inline pseudo-element reports width auto and has no box to measure.
-export function pseudoSize(style: BoxStyle, zoom: number): Size | null {
+// A border box in CSS px from computed style (pseudo-elements, which ResizeObserver cannot observe),
+// or null when a value is not in px: an inline box reports width auto and has no box to measure.
+// With box-sizing border-box the resolved width and height already include padding and border.
+export function cssBoxSize(style: BoxStyle, zoom: number): Size | null {
   const px = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : Number.NaN);
-  const width = px(style.width) + px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
-  const height = px(style.height) + px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+  const inner = style.boxSizing !== "border-box";
+  const width = px(style.width) + (inner ? px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth) : 0);
+  const height = px(style.height) + (inner ? px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth) : 0);
   if (Number.isNaN(width) || Number.isNaN(height)) return null;
   return { width: width * zoom, height: height * zoom };
 }
