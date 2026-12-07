@@ -5,7 +5,7 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 ## 1. Order of authority
 
 - First: the tests and the HEAD of main. Code and tests are the truth. The HEAD of main changes only when the user merges a PR.
-- Second: this file and the guides under docs/guides/, the active entries in docs/decisions.md, and the user-approved design doc of the current task. All of these change only with user approval.
+- Second: this file and the guides under docs/guides/, docs/roadmap.md, the active entries in docs/decisions.md, and the user-approved design doc of the current task. All of these change only with user approval.
 - Third: code comments.
 - For reference only: PR descriptions, commit messages, and design docs of tasks already merged. They mix the discussion of the time with discarded decisions, so never treat them as grounds on their own.
 - A commit on a task branch is a rollback point that passed the machine checks; it does not mean user approval. Uncommitted changes carry no authority.
