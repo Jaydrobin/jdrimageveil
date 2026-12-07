@@ -137,7 +137,8 @@ export interface PartInfo {
 }
 
 // The value of data-imageveil-bg (D-030 to D-032). A gradient is released in every mode but off;
-// an image waits hidden without the icon until it is measured, so a sprite never shows the icon.
+// under a size limit an image waits hidden without the icon until it is measured, so a sprite never
+// shows the icon.
 export function bgTokens(parts: Readonly<Record<Part, PartInfo>>, mode: Mode): string {
   if (mode.kind === "off") return "";
   const tokens: string[] = [];

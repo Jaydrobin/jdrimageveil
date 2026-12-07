@@ -255,6 +255,20 @@ __iv.make(__detached, "closed", '<img id="det-img" src="/img?w=200&h=150">');
       `<div id="late-hero" data-bg style="width:400px;height:200px"></div><span id="late-sprite" data-bg style="display:inline-block;width:16px;height:16px"></span>`,
     ),
   "bg-grow": () => page("", `<div id="bg-g" data-bg style="width:32px;height:32px;background:url(/img?w=32&h=32)"></div>`),
+  // An element whose own background goes and comes back while its ::after keeps it tracked, and one
+  // whose background a media query turns from a gradient into a photo.
+  "bg-swap": () =>
+    page(
+      `<style>
+#swap { position: relative; width: 24px; height: 24px; background: url(/img?w=24&h=24); }
+#swap::after { content: ""; position: absolute; left: 0; top: 0; width: 4px; height: 4px; background: linear-gradient(#ccc, #ccc); }
+#swap.wide { width: 400px; height: 120px; background: none; }
+#swap.wide.photo { background: url(/img?w=400&h=120); }
+#mq { width: 100px; height: 40px; background: linear-gradient(#ccc, #ddd); }
+@media (max-width: 1000px) { #mq { width: 400px; height: 120px; background: url(/img?w=400&h=120); } }
+</style>`,
+      `<div id="swap" data-bg></div><div id="mq" data-bg></div>`,
+    ),
   "bg-shadow": () =>
     page(
       "",

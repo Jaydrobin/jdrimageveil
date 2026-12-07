@@ -147,7 +147,8 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
     size: old?.info.self.size,
     plain: element === document.documentElement || element === document.body || inline(style.display),
   };
-  if (self.kind !== "none" && measured !== undefined) self.size = entrySize(measured, zoom);
+  // Kept while the element has no background of its own, for one it gets later without a size change.
+  if (measured !== undefined) self.size = entrySize(measured, zoom);
   const info: Record<Part, PartInfo> = { self, before: NO_PART, after: NO_PART };
   if (element.namespaceURI === HTML_NS) {
     for (const part of ["before", "after"] as const) {
@@ -167,7 +168,6 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
     writeBg(element, "");
     return;
   }
-  if (measured === undefined) freshlyRead.add(element);
   const state = old ?? { info, tokens: "", round: -1 };
   state.info = info;
   state.tokens = bgTokens(info, mode);
@@ -176,17 +176,22 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   // Pseudo-element sizes are read only where layout is clean, and they can change while the
   // element's box does not, so an element with one is observed afresh for a new measurement.
   const stale = measured === undefined && PARTS.some((part) => info[part].kind === "image" && (part !== "self" || info[part].size === undefined));
-  if (state.round !== observeRound || stale) observeBg(element, state, stale);
+  if (state.round !== observeRound || stale) {
+    observeBg(element, state, stale);
+    // A fresh observation brings a notification in the next rendering step, which may skip the read.
+    if (measured === undefined) freshlyRead.add(element);
+  }
 }
 
-// Elements whose style was read since the last ResizeObserver callback and has not changed since:
-// their first notification only brings sizes, so their style is not read a second time.
+// Elements whose style was read and that were observed afresh since the last ResizeObserver callback,
+// with no page change since: their first notification only brings sizes, so their style is not read a
+// second time. Only elements sure to be notified are kept, so an entry never outlives its frame.
 const freshlyRead = new Set<Element>();
 
 function remeasureBg(element: Element, state: BgState, entry: ResizeObserverEntry): void {
   const zoom = zoomOf(element);
   const info = state.info;
-  if (info.self.kind !== "none") info.self = { ...info.self, size: entrySize(entry, zoom) };
+  info.self = { ...info.self, size: entrySize(entry, zoom) };
   for (const part of ["before", "after"] as const) {
     if (info[part].kind !== "none") info[part] = { ...info[part], size: cssBoxSize(getComputedStyle(element, `::${part}`), zoom) };
   }
@@ -302,7 +307,7 @@ function requestFrame(): void {
   requestAnimationFrame(() => {
     frameRequested = false;
     freshlyRead.clear();
-    for (const element of deferredObserve) if (element.isConnected) resizeObserver.observe(element, BG_BOX);
+    for (const element of deferredObserve) if (element.isConnected && bgState.has(element)) resizeObserver.observe(element, BG_BOX);
     deferredObserve.clear();
     if (mode.kind === "off") return clearWork();
     // Hiding never waits for this, so a large rescan is spread over frames rather than made one long task.
@@ -641,9 +646,7 @@ function setMode(next: Mode): void {
     // A rescan spreads over frames, so parts already classified get their tokens for the new mode at
     // once from what was read before: a released sprite must not stay released past a lower limit.
     // Sizes are kept while off, so parts measured large get the icon as soon as they are reclassified.
-    const marked = [...scope.querySelectorAll(`[${BG}]`)];
-    if (scope === document && document.documentElement?.hasAttribute(BG)) marked.push(document.documentElement);
-    for (const element of marked) {
+    for (const element of scope.querySelectorAll(`[${BG}]`)) {
       const state = bgState.get(element);
       if (state === undefined) {
         element.removeAttribute(BG);

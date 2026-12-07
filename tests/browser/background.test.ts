@@ -194,6 +194,42 @@ describe("background images", () => {
     await waitBgTokens(page, "sprite", "icon-self");
   });
 
+  it("hides a photo an element gets after growing while it had no background of its own", async () => {
+    const page = await openPage("/page/bg-swap");
+    await waitBgTokens(page, "swap", "shown-self");
+    await page.evaluate(() => document.getElementById("swap")!.classList.add("wide"));
+    await page.waitForFunction(() => (window as unknown as { __iv: { seen: Record<string, string> } }).__iv.seen["swap"] === "400x120");
+    await frame(page);
+    await page.evaluate(() => {
+      const swap = document.getElementById("swap")!;
+      // The box does not change, so the indicator's own observer is not notified; a new observation
+      // is, in the next rendering step, after the extension's callback.
+      const probe = document.createElement("div");
+      document.body.append(probe);
+      new ResizeObserver(() => {
+        (window as unknown as { __iv: { checkBg: (t: Element) => void } }).__iv.checkBg(swap);
+        probe.remove();
+      }).observe(probe);
+      swap.classList.add("photo");
+    });
+    await waitBgTokens(page, "swap", "icon-self");
+    await frame(page);
+    expect(await red(page, "#swap")).toBe(0);
+    expect((await indicator(page)).violations).toEqual([]);
+  });
+
+  it("hides a photo a media query gives an element whose style was read on hover", async () => {
+    const page = await openPage("/page/bg-swap");
+    await waitBgTokens(page, "mq", "shown-self");
+    await page.hover("#mq");
+    await page.mouse.move(1200, 700);
+    await page.setViewportSize({ width: 900, height: 800 });
+    await waitBgTokens(page, "mq", "icon-self");
+    await frame(page);
+    expect(await red(page, "#mq")).toBe(0);
+    expect((await indicator(page)).violations).toEqual([]);
+  });
+
   it("hides a released background in the frame it grows past the limit, and releases it when it shrinks", async () => {
     const page = await openPage("/page/bg-grow");
     await waitBgTokens(page, "bg-g", "shown-self");
