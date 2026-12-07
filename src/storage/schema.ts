@@ -162,7 +162,6 @@ export function validateSettings(value: unknown): Settings | ValidationError {
   return applySettingsPatch(DEFAULT_SETTINGS, value);
 }
 
-// Normalizes typed or imported entries and drops repeats; any entry that does not normalize fails the whole list.
 export function validateExceptions(value: unknown): string[] | ValidationError {
   if (!Array.isArray(value)) return "invalid-value";
   const kept = new Set<string>();
