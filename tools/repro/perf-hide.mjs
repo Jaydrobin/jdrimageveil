@@ -1,6 +1,9 @@
-// Measures main-thread long tasks while a page with many images loads, while 1000 images are
+// Measures main-thread long tasks while a page with many images loads, while many more are
 // appended, and (when the extension has a content script) while iconMaxPx changes.
-// Usage: node tools/repro/perf-hide.mjs <unpacked extension dir> [label]
+// Usage: node tools/repro/perf-hide.mjs <unpacked extension dir> [label] [images|shadow]
+// images: 3000 img and 20 video in the document; 1000 img appended.
+// shadow: 600 custom elements whose roots (half open, half closed) assign adoptedStyleSheets and hold
+// a 24 px icon and a 200x150 image, plus 200 declarative roots with one image; 600 more appended.
 // Images share three cached URLs: what grows with the page is the number of elements, and thousands
 // of distinct requests stall the loader of a cloud container before the page finishes.
 // Compare main and a task branch by building each one's dist/ to separate folders and running this
@@ -13,14 +16,72 @@ import { chromium } from "playwright";
 
 const extension = resolve(process.argv[2] ?? "dist");
 const label = process.argv[3] ?? extension;
+const kind = process.argv[4] ?? "images";
 const REPEAT = 5;
 
-function pageHtml() {
+function imagesHtml() {
   const icons = Array.from({ length: 1000 }, (_, i) => `<img src="/img?w=24&h=24" width="24" height="24" data-i="${i}">`).join("");
   const photos = Array.from({ length: 2000 }, (_, i) => `<img src="/img?w=200&h=150" width="200" height="150" data-i="${i}">`).join("");
   const videos = Array.from({ length: 20 }, (_, i) => `<video width="160" height="120" poster="/img?w=160&h=120" data-i="${i}"></video>`).join("");
   return `<!doctype html><html><head><title>perf</title></head><body>${icons}${photos}${videos}</body></html>`;
 }
+
+function shadowHtml() {
+  const cards = Array.from({ length: 600 }, (_, i) => `<x-card${i % 2 ? " data-closed" : ""}></x-card>`).join("");
+  const declarative = Array.from({ length: 200 }, () => `<div><template shadowrootmode="open"><img src="/img?w=200&h=150" width="200" height="150"></template></div>`).join("");
+  return `<!doctype html><html><head><title>perf</title><script>
+window.__roots = [];
+const cardSheet = new CSSStyleSheet();
+cardSheet.replaceSync(":host { display: inline-block; }");
+customElements.define("x-card", class extends HTMLElement {
+  connectedCallback() {
+    if (this.__made) return;
+    this.__made = true;
+    const root = this.attachShadow({ mode: this.hasAttribute("data-closed") ? "closed" : "open" });
+    root.adoptedStyleSheets = [cardSheet];
+    root.innerHTML = '<img src="/img?w=24&h=24" width="24" height="24"><img src="/img?w=200&h=150" width="200" height="150">';
+    __roots.push(root);
+  }
+});
+</script></head><body>${cards}${declarative}<script>for (const d of document.querySelectorAll("div")) if (d.shadowRoot) __roots.push(d.shadowRoot);</script></body></html>`;
+}
+
+// Each kind's page, its append action, the wait for all its images, and the icon whose marker
+// shows that a settings change has been applied. The functions run in the page.
+const KINDS = {
+  images: {
+    html: imagesHtml,
+    append: () => {
+      const box = document.createElement("div");
+      for (let i = 0; i < 1000; i++) {
+        const image = document.createElement("img");
+        image.width = i % 2 ? 24 : 200;
+        image.height = i % 2 ? 24 : 150;
+        image.src = `/img?w=${image.width}&h=${image.height}`;
+        box.append(image);
+      }
+      document.body.append(box);
+    },
+    complete: () => [...document.images].every((image) => image.complete),
+    icon: () => document.querySelector('img[width="24"]'),
+  },
+  shadow: {
+    html: shadowHtml,
+    append: () => {
+      const box = document.createElement("div");
+      for (let i = 0; i < 600; i++) {
+        const card = document.createElement("x-card");
+        if (i % 2) card.setAttribute("data-closed", "");
+        box.append(card);
+      }
+      document.body.append(box);
+    },
+    complete: () => [...document.images, ...window.__roots.flatMap((root) => [...root.querySelectorAll("img")])].every((image) => image.complete),
+    icon: () => window.__roots[0].querySelector('img[width="24"]'),
+  },
+};
+const scenario = KINDS[kind];
+if (scenario === undefined) throw new Error(`unknown page kind ${kind}`);
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://server");
@@ -32,7 +93,7 @@ const server = http.createServer((request, response) => {
     return;
   }
   response.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
-  response.end(pageHtml());
+  response.end(scenario.html());
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const base = `http://localhost:${server.address().port}`;
@@ -75,44 +136,40 @@ const takePerf = (page) =>
 
 try {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  const hasContentScript = await worker.evaluate(() => (chrome.runtime.getManifest().content_scripts ?? []).length > 0);
+  // A settings change can only be waited for where the build hides this page's images: any content
+  // script for the document, the main-world script too for shadow roots.
+  const scripts = await worker.evaluate(() => (chrome.runtime.getManifest().content_scripts ?? []).map((entry) => entry.world ?? "ISOLATED"));
+  const hasContentScript = kind === "shadow" ? scripts.includes("MAIN") : scripts.length > 0;
   const page = await context.newPage();
   for (let run = 0; run < REPEAT; run++) {
     console.error(`${label}: repetition ${run + 1}/${REPEAT}`);
     await page.goto(`${base}/?r=${run}`);
-    await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+    await page.waitForFunction(scenario.complete);
     await settled(page);
     record("load", await takePerf(page));
 
     // Inside a page task: long tasks are not reported for work run by the DevTools protocol itself.
     await page.evaluate(
-      () =>
+      (source) =>
         new Promise((done) =>
           setTimeout(() => {
-            const box = document.createElement("div");
-            for (let i = 0; i < 1000; i++) {
-              const image = document.createElement("img");
-              image.width = i % 2 ? 24 : 200;
-              image.height = i % 2 ? 24 : 150;
-              image.src = `/img?w=${image.width}&h=${image.height}`;
-              box.append(image);
-            }
-            document.body.append(box);
+            new Function(`(${source})()`)();
             done();
           }),
         ),
+      scenario.append.toString(),
     );
-    await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+    await page.waitForFunction(scenario.complete);
     await settled(page);
     record("append", await takePerf(page));
 
     if (hasContentScript) {
       const maxPx = run % 2 ? 48 : 16;
       await worker.evaluate((limit) => chrome.storage.local.set({ imageVeil: { schemaVersion: 1, revision: Date.now(), settings: { iconMaxPx: limit }, exceptions: [] } }), maxPx);
-      await page.waitForFunction((limit) => {
-        const icon = document.querySelector('img[width="24"]');
-        return icon.hasAttribute("data-imageveil-shown") === limit >= 24;
-      }, maxPx);
+      await page.waitForFunction(
+        ([source, limit]) => new Function(`return (${source})()`)().hasAttribute("data-imageveil-shown") === limit >= 24,
+        [scenario.icon.toString(), maxPx],
+      );
       await settled(page);
       record("setting", await takePerf(page));
     }
@@ -131,5 +188,5 @@ const summary = Object.fromEntries(
       { longestTaskMs: Math.round(Math.max(...runs.map((r) => r.longest))), tasksOver50: runs.reduce((n, r) => n + r.over50, 0), longestLoafMs: Math.round(Math.max(...runs.map((r) => r.loaf))) },
     ]),
 );
-console.log(JSON.stringify({ label, repetitions: REPEAT, ...summary }, null, 2));
+console.log(JSON.stringify({ label, kind, repetitions: REPEAT, ...summary }, null, 2));
 process.exit(0);

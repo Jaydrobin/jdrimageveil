@@ -26,3 +26,6 @@ D-023 | 2026-12-07 | active | The broken-image icon is a data: URL in the styles
 D-024 | 2026-12-07 | active | Content scripts match <all_urls> with no host_permissions; storage is the only API permission | PR #4
 D-025 | 2026-12-07 | active | Slow tests: Playwright (playwright, exact-pinned dev dependency) under Vitest with a separate config, loading dist/ into Playwright's Chromium | PR #4
 D-026 | 2026-12-07 | active | Media inside shadow roots is hidden by roadmap task 7, not by task 2 | PR #4
+D-027 | 2026-12-07 | active | Shadow roots: a MAIN-world script wraps attachShadow and the adoptedStyleSheets setter and tells the isolated script by DOM events; it holds no settings or data | PR #5
+D-028 | 2026-12-07 | active | Declarative and nested roots are found by the content script's MutationObserver with chrome.dom.openOrClosedShadowRoot on elements that can host a root | PR #5
+D-029 | 2026-12-07 | active | In shadow roots, hiding is one constructed sheet from content.css, first in adoptedStyleSheets; :host-context(html) follows the off attribute | PR #5

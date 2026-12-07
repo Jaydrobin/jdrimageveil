@@ -25,12 +25,19 @@ export function toBase64(bytes) {
   return Buffer.from(bytes).toString("base64");
 }
 
+const PART_PAUSE_MS = 300;
+
 // Serves respond(pathname, query, port) on 127.0.0.1; localhost and 127.0.0.1 then act as two sites.
 export async function startServer(respond) {
-  const server = http.createServer((request, response) => {
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://server");
     const result = respond(url.pathname, url.searchParams, server.address().port);
     response.writeHead(result.status, { "content-type": result.type, "cache-control": "no-store" });
+    // A body in parts is sent with a pause between parts, so the browser's parser stops between them.
+    for (const [index, part] of (result.parts ?? []).entries()) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, PART_PAUSE_MS)); // fixed-wait: a network pause is what the scenario reproduces
+      response.write(part);
+    }
     response.end(result.body);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

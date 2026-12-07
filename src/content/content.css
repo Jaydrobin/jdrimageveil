@@ -1,11 +1,18 @@
 /* Injected before any DOM exists (manifest content_scripts, document_start), so nothing paints before it.
+ * The same text is the sheet every shadow root adopts (src/content/index.ts): in the document the
+ * :host-context selectors match nothing, and in a root the html selectors match nothing.
  * The first cascade layer wins over page !important rules, layered or not; only inline !important beats it.
+ * In a root the sheet is adopted, and adopted sheets come after the root's <style> elements, so there
+ * a layered page !important rule in a <style> beats it too.
  * Every property here must leave layout untouched: hiding and releasing must not change an element's size,
  * or the size rule would oscillate and ResizeObserver would loop. */
 @layer imageveil {
   html:not([data-imageveil-off]) img:not([data-imageveil-shown]),
   html:not([data-imageveil-off]) input[type="image"]:not([data-imageveil-shown]),
-  html:not([data-imageveil-off]) video {
+  html:not([data-imageveil-off]) video,
+  :host-context(html:not([data-imageveil-off])) img:not([data-imageveil-shown]),
+  :host-context(html:not([data-imageveil-off])) input[type="image"]:not([data-imageveil-shown]),
+  :host-context(html:not([data-imageveil-off])) video {
     object-fit: none !important;
     object-position: -100000px -100000px !important;
     overflow: clip !important;

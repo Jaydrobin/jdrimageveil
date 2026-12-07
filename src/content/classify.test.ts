@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
-import { classify, hidingTopUrl, modeFor, sameMode, type FrameLike } from "./classify";
+import { canHostShadow, classify, hidingTopUrl, modeFor, sameMode, sheetFirst, type FrameLike } from "./classify";
 
 describe("classify", () => {
   it.each([
@@ -111,5 +111,33 @@ describe("hidingTopUrl", () => {
   it("refuses a frame whose top is readable but whose parent is not", () => {
     const top = frame("https://a.example/");
     expect(hidingTopUrl(frame("https://a.example/inner", frame(null, top)))).toBeNull();
+  });
+});
+
+describe("canHostShadow", () => {
+  it.each(["article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "main", "nav", "p", "section", "span", "x-a", "my-el2"])(
+    "%s can host a root",
+    (name) => expect(canHostShadow(name)).toBe(true),
+  );
+
+  it.each(["img", "video", "svg", "a", "template", "input", "picture", "h7", ""])("%s cannot host a root", (name) => {
+    expect(canHostShadow(name)).toBe(false);
+  });
+});
+
+describe("sheetFirst", () => {
+  it("puts a missing sheet first", () => {
+    expect(sheetFirst(["a", "b"], "s")).toEqual(["s", "a", "b"]);
+    expect(sheetFirst([], "s")).toEqual(["s"]);
+  });
+
+  it("leaves a list that starts with the sheet alone", () => {
+    expect(sheetFirst(["s", "a"], "s")).toBeNull();
+    expect(sheetFirst(["s"], "s")).toBeNull();
+  });
+
+  it("moves the sheet first when the page put its own sheets before it, keeping their order", () => {
+    expect(sheetFirst(["a", "s"], "s")).toEqual(["s", "a"]);
+    expect(sheetFirst(["a", "b", "s", "c"], "s")).toEqual(["s", "a", "b", "c"]);
   });
 });
