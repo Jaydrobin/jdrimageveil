@@ -134,17 +134,15 @@ Errors from the store appear as one line under the header (role=alert): newer sc
 - Controls apply on change: radio, checkbox and select write when changed; the blur slider shows its value while dragging (`input`) and writes once on release (`change`); the size field writes on `change` (Enter or leaving the field) when valid, and shows the stored value back when not; the color input writes on `change`, which Chrome fires when the picker closes. The store skips writes that change nothing. So a drag or a picker session costs one write, one revision and one restyle of open tabs.
 - Every control follows `store.watch`, so a change from the popup, another options tab or the shortcut shows at once; a field being edited is not overwritten until it loses focus.
 - The exception list is sorted for display by host with the `*.` set aside (stored order stays as it is); removal needs no confirmation, since removing an exception only hides more.
-- Typed entries go through `store.addException`, which validates with `normalizeExceptionInput`; each `ExceptionInputError` code and `too-many-exceptions` has its own message. Input normalized to an entry already listed clears the field and highlights that entry.
+- Typed entries go through `store.addException`, which validates with `normalizeExceptionInput`; each `ExceptionInputError` code and `too-many-exceptions` has its own message. A wildcard on a public suffix (`*.co.uk`, `*.github.io`) is accepted like any other domain: there is no built-in suffix list, so the stored entry rules of D-017 stay as they are. Input normalized to an entry already listed clears the field and highlights that entry.
 - `backgroundColor` gets no control: no first-release style uses it (D-037), so changing it would show nothing. A later task that gives it an effect adds the control.
 - Backup buttons belong to task 6.
 
 ## Extension icon
 
-The SVG source lives at `src/icons/icon.svg`; `tools/make-icons.mjs` renders it with Playwright's Chromium (the existing dev dependency) to `src/icons/icon-16.png`, `-32`, `-48` and `-128`, which are committed and copied by the build. A fast test checks that every icon path in the manifest exists and that each PNG's header gives the size its name says. Proposals (the chosen one is drawn after approval):
+The icon is a veiled frame: a rounded-square picture frame with a mountain-and-sun pictogram whose lower-right half is covered by a deep indigo veil cut along the diagonal, with a darker outline so it reads on light and dark toolbars. At 16 px it reduces to a square split into a light and a dark triangle.
 
-- A, veiled frame (recommended): a rounded-square picture frame with a mountain-and-sun pictogram whose lower-right half is covered by a deep indigo veil cut along the diagonal, with a 1 px darker outline so it reads on light and dark toolbars. At 16 px it reduces to a square split into a light and a dark triangle, still distinct.
-- B, closed eye: a picture-frame outline with a closed eye (a downward arc with three short lashes) in its middle, dark gray on white. Clear meaning ("not looking"), but the lashes vanish at 16 px.
-- C, broken image: the broken-image drawing the default style shows on pages (a picture with a torn corner), in the extension's color. Ties the icon to what the user sees on pages, but resembles Chrome's own broken-image mark and reads as an error.
+The SVG source lives at `src/icons/icon.svg`; `tools/make-icons.mjs` renders it with Playwright's Chromium (the existing dev dependency) to `src/icons/icon-16.png`, `-32`, `-48` and `-128`, which are committed and copied by the build. A fast test checks that every icon path in the manifest exists and that each PNG's header gives the size its name says.
 
 ## Build
 
@@ -196,63 +194,10 @@ Grade Risky; the Normal checks that apply, by what the change does:
 Each commit passes the fast tests, the machine checks and the build.
 
 1. This design doc.
-2. Design settled after approval; decision entries.
+2. Decision entries.
 3. Shadow gap: the failing slow scenario and the fix.
 4. Message lists, i18n helper, the message-list tests, icons and their tool, build steps, manifest (`default_locale`, `__MSG_`, `icons`, `action` without a popup yet).
 5. Popup without pause: current site, exceptions (with `matchingExceptions`), global switch; its unit and slow tests.
 6. Options page; its unit and slow tests.
 7. Tab pause, shortcuts and badge: `src/storage/pause.ts`, service worker, content script, popup switch; their tests.
 8. Roadmap row 5 done; review fixes.
-
-## Open decisions
-
-1. Default locale and manifest text
-   - Recommendation: `default_locale: "ko"`, and manifest name and description through `__MSG_` keys.
-   - Other options: `en` as default locale; or keep the manifest name literal ("Image Veil" in every language).
-   - What changes: with ko, a browser in a language other than Korean or English (Japanese, German) shows Korean; with en it shows English, and the i18n guide's reference list (ko) would no longer be the fallback, which needs a decision entry departing from the guide. A literal name shows "Image Veil" on chrome://extensions to Korean users too.
-   - Grounds: verified (the guide's reference list is Korean; Chrome's fallback to default_locale is documented, probed during implementation).
-2. Popup and options layout and wording; extension icon
-   - Recommendation: the layouts above; icon A (veiled frame).
-   - Other options: icon B or C; another layout (popup with the pause switch above the exception button, for example).
-   - What changes: only the HTML, CSS, message text and the icon drawing.
-   - Grounds: assumption about what reads well at 16 px on the toolbar.
-3. When options are saved; how a color is picked
-   - Recommendation: on change, with the blur slider and color picker writing once when released or closed; the native color input plus a reset-to-default button.
-   - Other options: a Save button (nothing reaches tabs until pressed; needs an unsaved-changes state); a slider writing on every `input` (live preview on open tabs, one write and one page restyle per step, about 100 ms of main thread per step on large pages per PR #7); preset swatches instead of or next to the native picker.
-   - What changes: the options script's event handling and the number of writes.
-   - Grounds: verified (store skips unchanged writes; restyle cost from PR #7).
-4. backgroundColor control
-   - Recommendation: no control (D-037: no style uses it).
-   - Other options: a color control that changes nothing visible yet.
-   - What changes: with none, this is an exception to "a task adds controls for the settings that exist", recorded in the PR and as a decision; task 6's backup still carries the value.
-   - Grounds: verified (D-037, schema).
-5. Typed exception entry and public suffixes
-   - Recommendation: keep the typed-entry field; accept wildcards on public suffixes (`*.co.uk`, `*.github.io`) as today, with no built-in suffix list.
-   - Other options: a built-in list of common multi-label suffixes refused with a new `ExceptionInputError` (changes src/storage/exceptions.ts and the normalized form, so entries already stored that the list refuses would be dropped as damaged on the next read); a warning under the field for short bases without refusing.
-   - What changes: a refusal list touches the stored-data rules of D-017 and needs a migration plan for stored entries; a warning touches only the options page.
-   - Grounds: verified for the drop-on-read consequence (`readExceptions` keeps only normalized entries); the judgment that a deliberate typed wildcard is the user's choice is an assumption.
-6. When tab pause ends
-   - Recommendation: when the tab's top document moves to another host, the tab closes, or the browser restarts; reloads and links within the host keep it.
-   - Other options: only when the tab closes (or the browser restarts): the most convenient, but a link to another site in a paused tab shows that site's images; at any new document, reload included: the safest, and it needs no session record or service-worker question at all (the pause lives in the documents' memory), but a reload or the next page of a gallery hides again and a new same-origin iframe in a paused tab stays hidden.
-   - What changes: the comparison in the service worker's answer (first two); the third replaces the session record and the per-frame question with a message to the open documents only.
-   - Grounds: verified (badge and messaging behavior probed); the safety and convenience trade-off is the user's.
-7. Shortcuts and badge
-   - Recommendation: Alt+Shift+H for global on/off and Alt+Shift+P for this tab (macOS MacCtrl+Shift+H and MacCtrl+Shift+P, since Option+Shift+letter types characters); badge on, as described above.
-   - Other options: other letters; Ctrl+Shift combinations (many are taken by Chrome: B, D, I, J, M, N, O, T, W and others); no default key for the tab command (the user binds it); no badge, or a separate gray icon set for the off state instead of a badge.
-   - What changes: manifest `commands` and two message texts; a gray icon set adds four PNGs and `chrome.action.setIcon` calls.
-   - Grounds: assumption. Chrome's shortcut list could not be read from this container; that Chrome, Windows and macOS leave these two combinations free, and that Korean input methods do not take them, is for the user to check.
-8. How the popup reads the current tab
-   - Recommendation: ask the tab's content script; no new permission (D-024 unchanged).
-   - Other options: `activeTab` (no new install warning, probed; reads the address of chrome:// and not-yet-scripted tabs too, so an exception could be added for a tab opened before the extension loaded); `tabs` (no new install warning next to `<all_urls>`, probed; reads every tab's address at any time).
-   - What changes: a permission supersedes D-024 and is a manifest permission change.
-   - Grounds: verified by probes.
-9. Where tab pause lives
-   - Recommendation: `chrome.storage.session`, written by the service worker, asked for by each hiding frame at start.
-   - Other options: service-worker memory (lost whenever the worker stops after about 30 seconds idle, while the paused documents stay shown: the popup would then disagree with the page); `storage.session` opened to content scripts with `setAccessLevel` (frames could read it without waking the worker, but they do not know their tab id, and every page's content script could read the paused hosts).
-   - What changes: the service worker's pause module and the content script's start.
-   - Grounds: verified for the access defaults (types reference) and the per-tab badge reset (probe); the worker idle time is from the docs.
-10. Wildcard-only exception in the popup
-    - Recommendation: show the matching wildcard entries and link to the options page; add `matchingExceptions` to src/storage/exceptions.ts (section 11 risk path, pure function with tests).
-    - Other options: a remove button for the wildcard in the popup, with the warning that every subdomain is hidden again; or no new function, showing only "exception site" without saying which entry.
-    - What changes: popup markup and model; without the function, src/storage/exceptions.ts is untouched.
-    - Grounds: verified (the current matcher does not report the entry).
