@@ -14,6 +14,7 @@ const entryPoints = {
   content: `${root}src/content/index.ts`,
   "content-main": `${root}src/content/main-world.ts`,
   popup: `${root}src/popup/popup.ts`,
+  options: `${root}src/options/options.ts`,
 };
 
 await rm(outdir, { recursive: true, force: true });
@@ -39,6 +40,8 @@ const copies = {
   "common.css": "src/ui/common.css",
   "popup.html": "src/popup/popup.html",
   "popup.css": "src/popup/popup.css",
+  "options.html": "src/options/options.html",
+  "options.css": "src/options/options.css",
   "icons/icon-16.png": "src/icons/icon-16.png",
   "icons/icon-32.png": "src/icons/icon-32.png",
   "icons/icon-48.png": "src/icons/icon-48.png",

@@ -6,7 +6,8 @@ header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding-block: 10px;
+  padding-inline: 12px;
   border-block-end: 1px solid var(--line);
 }
 
@@ -16,7 +17,8 @@ header h1 {
 }
 
 section {
-  padding: 10px 12px;
+  padding-block: 10px;
+  padding-inline: 12px;
   border-block-end: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -35,7 +37,8 @@ section:last-child {
 }
 
 #error {
-  padding: 8px 12px;
+  padding-block: 8px;
+  padding-inline: 12px;
   border-block-end: 1px solid var(--line);
 }
 

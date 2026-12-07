@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="optionsTitle"></title>
+    <link rel="stylesheet" href="common.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-48.png" alt="" width="32" height="32" />
+        <h1 data-i18n="optionsTitle"></h1>
+      </header>
+      <p id="error" class="error" role="alert" hidden></p>
+
+      <section aria-labelledby="global-heading">
+        <h2 id="global-heading" data-i18n="optionsGlobalHeading"></h2>
+        <div class="row">
+          <label for="enabled" data-i18n="optionsGlobalLabel"></label>
+          <div class="control"><input id="enabled" type="checkbox" role="switch" /></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="style-heading">
+        <h2 id="style-heading" data-i18n="optionsStyleHeading"></h2>
+        <div class="choices" role="radiogroup" aria-labelledby="style-heading">
+          <label><input type="radio" name="style" value="brokenIcon" /><span data-i18n="optionsStyleBrokenIcon"></span></label>
+          <label><input type="radio" name="style" value="blur" /><span data-i18n="optionsStyleBlur"></span></label>
+          <label><input type="radio" name="style" value="solid" /><span data-i18n="optionsStyleSolid"></span></label>
+        </div>
+        <div id="blur-row" class="row" hidden>
+          <label for="blur" data-i18n="optionsBlurLabel"></label>
+          <div class="control">
+            <input id="blur" type="range" min="1" max="100" step="1" />
+            <output id="blur-value" for="blur"></output>
+          </div>
+        </div>
+        <div id="solid-row" class="row" hidden>
+          <label for="solid" data-i18n="optionsSolidLabel"></label>
+          <div class="control">
+            <input id="solid" type="color" />
+            <code id="solid-value"></code>
+            <button id="solid-reset" type="button" class="secondary" data-i18n="optionsResetColor"></button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="icon-heading">
+        <h2 id="icon-heading" data-i18n="optionsIconHeading"></h2>
+        <div class="row">
+          <label for="icon-exemption" data-i18n="optionsIconExemption"></label>
+          <div class="control"><input id="icon-exemption" type="checkbox" role="switch" /></div>
+        </div>
+        <div class="row">
+          <label for="icon-max" data-i18n="optionsIconMaxLabel"></label>
+          <div class="control"><input id="icon-max" type="number" min="1" max="512" step="1" inputmode="numeric" aria-describedby="icon-max-help icon-max-error" /></div>
+        </div>
+        <p id="icon-max-help" class="note" data-i18n="optionsIconMaxHelp"></p>
+        <p id="icon-max-error" class="error" hidden></p>
+      </section>
+
+      <section aria-labelledby="preview-heading">
+        <h2 id="preview-heading" data-i18n="optionsPreviewHeading"></h2>
+        <div class="row">
+          <label for="preview-key" data-i18n="optionsPreviewKeyLabel"></label>
+          <div class="control">
+            <select id="preview-key" aria-describedby="preview-help">
+              <option value="alt" data-i18n="keyAlt"></option>
+              <option value="ctrl" data-i18n="keyCtrl"></option>
+              <option value="shift" data-i18n="keyShift"></option>
+            </select>
+          </div>
+        </div>
+        <p id="preview-help" class="note" data-i18n="optionsPreviewHelp"></p>
+      </section>
+
+      <section aria-labelledby="exceptions-heading">
+        <h2 id="exceptions-heading" data-i18n="optionsExceptionsHeading"></h2>
+        <p class="note" data-i18n="optionsExceptionsHelp"></p>
+        <form id="add-form" class="add">
+          <label for="exception-input" class="visually-hidden" data-i18n="optionsExceptionInputLabel"></label>
+          <input id="exception-input" type="text" autocomplete="off" spellcheck="false" data-i18n-attr="placeholder:optionsExceptionPlaceholder" aria-describedby="input-error" />
+          <button type="submit" data-i18n="optionsAdd"></button>
+        </form>
+        <p id="input-error" class="error" role="alert" hidden></p>
+        <p id="exception-count" class="note"></p>
+        <ul id="exceptions"></ul>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>
