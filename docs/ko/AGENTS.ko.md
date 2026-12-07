@@ -100,25 +100,33 @@
 
 ## 10. 명령과 점검
 
-기술 스택이 정해지면 채운다.
-
-- 빌드: (미정)
-- 빠른 시험 전체: `python3 tools/check_size.py`, `python3 tools/check_translations.py` 다음에 (미정)
-- 빠른 시험 파일 하나: (미정)
-- 느린 시험 전체: (미정)
-- 느린 시험 시나리오 하나: (미정)
-- 기계 점검 명령과 기대값: (미정)
-- 표시 없는 고정 대기를 찾는 점검과 그 표시: (미정)
-- 커밋 직전 체크리스트: (미정)
+- 준비: `npm ci` (package.json의 `engines`대로 Node ^22.12, ^24, >=26).
+- 빌드: `npm run build`가 압축 해제된 확장 프로그램을 dist/에 만든다. chrome://extensions의 "압축해제된 확장 프로그램을 로드합니다"로 불러온다.
+- 빠른 시험 전체: `python3 tools/check_size.py`, `python3 tools/check_translations.py`, `npm test`. 각각 전체 소요 시간을 출력한다. 윈도우에 `python3`가 없으면 `py`를 쓴다.
+- 빠른 시험 파일 하나: `npx vitest run <path/to/file.test.ts> --reporter=dot`
+- 느린 시험 전체: 아직 없다. 페이지 동작을 바꾸는 첫 작업이 브라우저 시험 도구를 결정 항목으로 정하고 이 줄을 채운다.
+- 느린 시험 시나리오 하나: 아직 없다. 위 줄과 함께 채운다.
+- 기계 점검과 기대값: `npm run typecheck`는 출력 없이 종료 코드 0, `python3 tools/check_code.py`는 `check_code: OK`를 출력한다.
+- 표시 없는 고정 대기 점검: tools/check_code.py가 시험 파일(`*.test.*`, `*.spec.*`, tests/)의 setTimeout, setInterval, sleep, waitForTimeout, timers/promises를 찾는다. 같은 줄에 주석 표시 `fixed-wait: <이유>`가 있으면 통과한다.
+- 커밋 직전 체크리스트:
+  - diff에 비밀, 실제 사용자 데이터, 실제 내보내기 백업 파일이 없다.
+  - 주석이 원칙 2를 따르고, 변경이 닿는 주석을 고쳤다.
+  - 바꾼 영어 규약 파일의 docs/ko/ 한국어판을 같은 커밋에서 고쳤다.
+  - 새 의존성이나 바뀐 의존성은 승인받아 결정 항목으로 남겼고, package-lock.json을 함께 바꿨다.
+  - src/manifest.json의 permissions, host_permissions, content_scripts, content_security_policy, web_accessible_resources를 바꾸면 위험 등급 작업이다.
+  - `npm run build`가 성공한다.
 
 ## 11. 위험 등급 경로
 
-결함이 숨기 쉬운 자리와 그 이유를 적는다. 기술 스택이 정해지면 채운다.
+결함이 숨기 쉬운 자리와 그 이유.
 
-- (미정)
+- src/manifest.json의 permissions, host_permissions, content_scripts, content_security_policy, web_accessible_resources: 사용자가 설치할 때 받아들이는 보안 약속이며, 넓어진 권한이나 노출된 자원은 diff에서 놓치기 쉽다.
+- 저장 코드와 내보내기·가져오기 파일 형식(src/storage/ 아래 예정): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
+- 콘텐츠 스크립트의 페이지 가림 경로(src/content/ 아래 예정). document_start에 넣는 CSS와 작은 아이콘 제외·Alt+호버 미리보기 로직을 포함한다: 결함이 이미지의 순간 노출로 나타나고, 타이밍과 페이지 구조에 따라 달라지며, 단위 시험을 쉽게 통과한다.
+- 예외 사이트 도메인 일치 판정: 잘못 일치하면 사용자가 고르지 않은 사이트에서 가림이 꺼진다.
 
 ## 12. 저장소 고유의 불변 규칙
 
-기술 스택이 정해지면 채운다.
-
-- (미정)
+- 확장 프로그램은 네트워크 요청을 보내지 않고 원격 코드를 불러오지 않는다. 쓰는 것은 모두 패키지에 담는다(D-007). tools/check_code.py가 src/에서 네트워크 API와 원격 주소를 찾는다.
+- 설정과 예외 목록은 chrome.storage.local에만 두고 chrome.storage.sync나 기기 밖 어디로도 보내지 않는다(D-003). tools/check_code.py가 src/에서 chrome.storage.sync를 찾는다.
+- 가림 먼저: 이미지와 영상은 document_start부터 가리고, 예외로 분류된 뒤에만 드러낸다. 분류가 끝나지 않았거나 실패한 요소는 가린 채로 둔다(D-008).

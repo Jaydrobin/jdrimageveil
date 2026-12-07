@@ -100,25 +100,33 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 
 ## 10. Commands and checks
 
-Fill in once the tech stack is decided.
-
-- Build: (TBD)
-- All fast tests: `python3 tools/check_size.py`, `python3 tools/check_translations.py`, then (TBD)
-- One fast test file: (TBD)
-- All slow tests: (TBD)
-- One slow-test scenario: (TBD)
-- Machine-check command and expected result: (TBD)
-- Check for unmarked fixed waits, and its marker: (TBD)
-- Pre-commit checklist: (TBD)
+- Setup: `npm ci` (Node ^22.12, ^24 or >=26, as `engines` in package.json says).
+- Build: `npm run build` writes the unpacked extension to dist/; load it from chrome://extensions with "Load unpacked".
+- All fast tests: `python3 tools/check_size.py`, `python3 tools/check_translations.py`, `npm test`. Each prints its total time. Where `python3` is missing on Windows, use `py`.
+- One fast test file: `npx vitest run <path/to/file.test.ts> --reporter=dot`
+- All slow tests: none yet. The first task that changes page behavior chooses the browser test tool as a decision entry and fills this line.
+- One slow-test scenario: none yet; filled together with the line above.
+- Machine checks and expected results: `npm run typecheck` exits 0 with no output; `python3 tools/check_code.py` prints `check_code: OK`.
+- Check for unmarked fixed waits: tools/check_code.py flags setTimeout, setInterval, sleep, waitForTimeout and timers/promises in test files (`*.test.*`, `*.spec.*`, tests/) unless the same line carries the comment marker `fixed-wait: <reason>`.
+- Pre-commit checklist:
+  - The diff holds no secrets, real user data or real exported backup files.
+  - Comments follow principle 2, and comments affected by the change are updated.
+  - Changed English convention files have their docs/ko/ translation changed in the same commit.
+  - A new or changed dependency was approved and recorded as a decision entry, and package-lock.json changes with it.
+  - A change to permissions, host_permissions, content_scripts, content_security_policy or web_accessible_resources in src/manifest.json makes the task Risky.
+  - `npm run build` succeeds.
 
 ## 11. Risk-grade paths
 
-Places where defects hide easily, and why. Fill in once the tech stack is decided.
+Places where defects hide easily, and why.
 
-- (TBD)
+- src/manifest.json permissions, host_permissions, content_scripts, content_security_policy and web_accessible_resources: they are the security promise users accept at install, and a widened permission or exposed resource is easy to miss in a diff.
+- Storage code and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
+- The page-hiding path of the content scripts (planned under src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
+- Exception-list domain matching: a wrong match turns hiding off on sites the user did not choose.
 
 ## 12. Repository invariants
 
-Fill in once the tech stack is decided.
-
-- (TBD)
+- The extension sends no network requests and loads no remote code; everything it uses ships in the package (D-007). tools/check_code.py checks src/ for network APIs and remote URLs.
+- Settings and the exception list stay in chrome.storage.local and never go to chrome.storage.sync or anywhere off the device (D-003). tools/check_code.py checks src/ for chrome.storage.sync.
+- Hide first: images and videos are hidden from document_start and revealed only once classified as exempt; an element whose classification is pending or failed stays hidden (D-008).

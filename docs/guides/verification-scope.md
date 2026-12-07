@@ -86,12 +86,12 @@ The starting point for setting the checking scope and completion criteria that f
 
 ## Baseline values
 
-Fill in once the tech stack is decided.
+Values still marked (TBD) are filled by the first task that needs them.
 
 - Default width and theme for screen checks: (TBD)
 - Pixel comparison tool: (TBD)
-- Location of reproduction and measurement tools: (TBD)
-- Performance standard of this repository: (TBD)
-- Time budget for all fast tests: (TBD)
-- Time limits (one fast test, one slow-test scenario): (TBD)
+- Location of reproduction and measurement tools: tools/repro/ (outside src/, so never part of the build)
+- Performance standard of this repository: none yet; the web-screen defaults in "Performance measurement" apply.
+- Time budget for all fast tests: 20 seconds in total.
+- Time limits (one fast test, one slow-test scenario): 5 seconds per fast test (`testTimeout` in vitest.config.ts); slow-test scenario (TBD) with the slow tests.
 - Fix cap (attempts and total, for example 3 attempts, 20 runs and 40 minutes in total): (TBD)
