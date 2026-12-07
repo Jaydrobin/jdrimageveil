@@ -1,6 +1,7 @@
 import { defaultStore } from "../storage/store";
 import type { Snapshot } from "../storage/schema";
 import { canHostShadow, classify, hidingTopUrl, modeFor, OFF, PENDING, sameMode, sheetFirst, type Mode } from "./classify";
+import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
 
@@ -90,6 +91,8 @@ function registerRoot(root: ShadowRoot): void {
   ensureSheet(root);
   if (!roots.add(root)) return;
   mutationObserver.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN] });
+  // Hosts inside this root report their own roots here (main-world.ts).
+  root.addEventListener(ROOT_EVENT, onRootEvent);
   for (const element of root.querySelectorAll(RELEASABLE)) added(element);
   // Declarative roots nested in this one, and roots attached in it before it was found.
   for (const element of root.querySelectorAll("*")) checkHost(element);
@@ -109,6 +112,25 @@ function checkTail(): void {
     if (node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
   }
   tail = null;
+}
+
+// main-world.ts reports roots made by attachShadow and assignments of adoptedStyleSheets during the
+// page's call. The event carries the host as relatedTarget; events the page forges can only make
+// this script hide a root it would hide anyway.
+function onRootEvent(event: Event): void {
+  const host = (event as MouseEvent).relatedTarget;
+  if (host instanceof Element) registerHost(host);
+}
+
+// The two worlds share only the DOM. This detached node is offered to the main world before any
+// page script runs, whichever of the two scripts runs first; it carries the reports from then on.
+if (tracking) {
+  const channel = document.createElement("span");
+  const offer = () => document.dispatchEvent(new MouseEvent(OFFER, { relatedTarget: channel }));
+  channel.addEventListener(ROOT_EVENT, onRootEvent);
+  channel.addEventListener(ACK, () => document.removeEventListener(READY, offer), { once: true });
+  document.addEventListener(READY, offer);
+  offer();
 }
 
 // Microtask after the page's change, before the next paint; it reads no layout.
