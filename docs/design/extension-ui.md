@@ -49,7 +49,7 @@ The popup learns the current tab's address by asking the content script of the t
 | Matching entries | Popup shows | Button |
 |---|---|---|
 | none | "Hidden on this site" | Add `host` as an exception (exact host, D-017) |
-| the exact host, maybe wildcards too | "Exception site" | Remove `host` from the exceptions; if a wildcard also matches, the text says the site stays an exception through `*.domain` |
+| the exact host, maybe wildcards too | "Exception site" | Remove `host` from the exceptions; if wildcards also match, the text says the site stays an exception through them, each named (`Intl.ListFormat`) |
 | only wildcards | "Exception site through `*.domain`" (each matching entry) | none; a link opens the options page, where removing it is a deliberate act on the whole domain |
 
 Removing a wildcard from the popup would re-hide every subdomain the user may not be looking at; the popup offers only the exact-host action the user can see the effect of.
@@ -97,7 +97,8 @@ Fixed width 320 px, height follows its content; system font; `color-scheme: ligh
 │ 이 사이트에서 가리는 중                 │  status line: 가리는 중 / 예외 사이트 / 예외 사이트(*.example.com) /
 │                                      │  이 탭에서 일시정지 중 / 전체 가림이 꺼져 있음
 │ [ 이 사이트를 예외로 추가 ]            │  or [ 예외에서 빼기 ], or link "설정에서 바꾸기"
-│ 이 탭 일시정지                  [  ○] │  switch; disabled when hiding is off for this tab anyway
+│ 이 탭 일시정지                  [  ○] │  switch; disabled when hiding is off for this tab anyway,
+│                                      │  enabled while the tab is paused, even on a page where the extension does not run
 ├──────────────────────────────────────┤
 │ 단축키: 전체 Alt+Shift+H · 이 탭 Alt+Shift+P │  from chrome.commands.getAll
 └──────────────────────────────────────┘

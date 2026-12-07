@@ -1,11 +1,11 @@
 import { TOGGLE_HIDING, TOGGLE_TAB_PAUSE } from "../background/commands";
-import { isWhereAnswer, type SetPause, type WhereRequest } from "../shared/messages";
+import { isWhereAnswer, type WhereRequest } from "../shared/messages";
 import { defaultPauseStore } from "../storage/pause";
 import type { Snapshot } from "../storage/schema";
 import { defaultStore, StorageError } from "../storage/store";
 import { errorText } from "../ui/errors";
 import { localize, msg, text } from "../ui/i18n";
-import { popupView, type TabInfo } from "./model";
+import { PauseFailed, popupView, runControl, type PopupControl, type TabInfo } from "./model";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const global = byId<HTMLInputElement>("global");
@@ -22,7 +22,6 @@ localize(document);
 const store = defaultStore();
 let snapshot: Snapshot | undefined;
 let tab: TabInfo = { kind: "loading" };
-class PauseFailed extends Error {}
 let tabId: number | undefined;
 let paused: boolean | undefined;
 
@@ -83,23 +82,13 @@ async function findTab(): Promise<TabInfo> {
   }
 }
 
-global.addEventListener("change", () => void run(() => store.updateSettings({ enabled: global.checked })));
-add.addEventListener("click", () => {
-  const action = popupView(snapshot, tab).action;
-  if (action.kind === "add") void run(() => store.addException(action.entry));
-});
-remove.addEventListener("click", () => {
-  const action = popupView(snapshot, tab).action;
-  if (action.kind === "remove") void run(() => store.removeException(action.entry));
-});
-pauseSwitch.addEventListener("change", () => {
-  if (tabId === undefined || tab.kind !== "page") return;
-  const request: SetPause = { type: "set-pause", tabId, paused: pauseSwitch.checked, url: tab.url };
-  void run(async () => {
-    // The service worker owns pauses (D-042); the record's change event updates the switch.
-    if ((await chrome.runtime.sendMessage(request)) !== true) throw new PauseFailed();
-  }).then(() => render());
-});
+const ports = { store, sendMessage: (message: unknown) => chrome.runtime.sendMessage(message) };
+// The record's change event updates the pause switch; render puts back a switch the write did not change.
+const act = (control: PopupControl) => void run(() => runControl(control, popupView(snapshot, tab, paused), tab, tabId, ports)).then(() => render());
+global.addEventListener("change", () => act({ kind: "global", on: global.checked }));
+add.addEventListener("click", () => act({ kind: "add" }));
+remove.addEventListener("click", () => act({ kind: "remove" }));
+pauseSwitch.addEventListener("change", () => act({ kind: "pause", on: pauseSwitch.checked }));
 const openOptions = () => void chrome.runtime.openOptionsPage();
 edit.addEventListener("click", openOptions);
 byId<HTMLButtonElement>("open-options").addEventListener("click", openOptions);

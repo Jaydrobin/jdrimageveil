@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { FakeLockManager, FakeStorageArea } from "../../tests/fakes/chrome-storage";
 import { defaultSnapshot, type Snapshot } from "../storage/schema";
-import { popupView, type TabInfo } from "./model";
+import { createStore } from "../storage/store";
+import { PauseFailed, popupView, runControl, type TabInfo } from "./model";
 
 function snap(exceptions: string[] = [], enabled = true, status: Snapshot["status"] = "ok"): Snapshot {
   const base = defaultSnapshot(status);
@@ -34,7 +36,7 @@ describe("popupView", () => {
 
   it("says the site stays an exception through a wildcard when the exact host is removed", () => {
     expect(popupView(snap(["*.example.com", "www.example.com"]), page("https://www.example.com/"))).toMatchObject({
-      notes: [{ key: "popupStaysThroughWildcard", args: ["*.example.com"] }],
+      notes: [{ key: "popupStaysThroughWildcard", args: [["*.example.com"]] }],
       action: { kind: "remove", entry: "www.example.com" },
     });
   });
@@ -42,8 +44,17 @@ describe("popupView", () => {
   it("shows a wildcard-only match and sends removal to the options page", () => {
     expect(popupView(snap(["*.example.com"]), page("https://mail.example.com/"))).toMatchObject({
       place: "mail.example.com",
-      status: { key: "popupStatusWildcard", args: ["*.example.com"] },
+      status: { key: "popupStatusWildcard", args: [["*.example.com"]] },
       action: { kind: "options" },
+    });
+  });
+
+  it("names every wildcard that covers the site, in list order", () => {
+    expect(popupView(snap(["*.example.com", "*.mail.example.com"]), page("https://a.mail.example.com/"))).toMatchObject({
+      status: { key: "popupStatusWildcard", args: [["*.example.com", "*.mail.example.com"]] },
+    });
+    expect(popupView(snap(["*.mail.example.com", "mail.example.com", "*.example.com"]), page("https://mail.example.com/"))).toMatchObject({
+      notes: [{ key: "popupStaysThroughWildcard", args: [["*.mail.example.com", "*.example.com"]] }],
     });
   });
 
@@ -89,5 +100,81 @@ describe("popupView", () => {
     expect(popupView(snap(["*.a.example"]), url, false).pause.disabled).toBe(true);
     expect(popupView(snap(), page("file:///x.html"), false).pause.disabled).toBe(false);
     expect(popupView(snap(), { kind: "unavailable" }, false).pause.disabled).toBe(true);
+    // A tab that left the paused page for a browser page can still be resumed from here.
+    expect(popupView(snap(), { kind: "unavailable" }, true).pause).toEqual({ checked: true, disabled: false });
+  });
+});
+
+describe("runControl", () => {
+  async function setup(exceptions: string[] = [], answer: unknown = true) {
+    const area = new FakeStorageArea();
+    const store = createStore({ area, areaName: "local", onChanged: area.onChanged, locks: new FakeLockManager() });
+    for (const entry of exceptions) await store.addException(entry);
+    const sent: unknown[] = [];
+    const ports = {
+      store,
+      async sendMessage(message: unknown) {
+        sent.push(message);
+        return answer;
+      },
+    };
+    const viewOf = async (tab: TabInfo, paused?: boolean) => popupView(await store.read(), tab, paused);
+    return { store, sent, ports, viewOf };
+  }
+
+  it("turns hiding off and on everywhere", async () => {
+    const { store, ports, viewOf } = await setup();
+    const tab = page("https://a.example/");
+    await runControl({ kind: "global", on: false }, await viewOf(tab), tab, 4, ports);
+    expect((await store.read()).settings.enabled).toBe(false);
+    await runControl({ kind: "global", on: true }, await viewOf(tab), tab, 4, ports);
+    expect((await store.read()).settings.enabled).toBe(true);
+  });
+
+  it("adds and removes the shown site only through the action the view offers", async () => {
+    const { store, ports, viewOf } = await setup();
+    const tab = page("https://www.example.com/a");
+    await runControl({ kind: "remove" }, await viewOf(tab), tab, 4, ports);
+    await runControl({ kind: "add" }, await viewOf(tab), tab, 4, ports);
+    expect((await store.read()).exceptions).toEqual(["www.example.com"]);
+    await runControl({ kind: "add" }, await viewOf(tab), tab, 4, ports);
+    await runControl({ kind: "remove" }, await viewOf(tab), tab, 4, ports);
+    expect((await store.read()).exceptions).toEqual([]);
+  });
+
+  it("leaves a wildcard to the options page", async () => {
+    const { store, ports, viewOf } = await setup(["*.example.com"]);
+    const tab = page("https://mail.example.com/");
+    await runControl({ kind: "remove" }, await viewOf(tab), tab, 4, ports);
+    await runControl({ kind: "add" }, await viewOf(tab), tab, 4, ports);
+    expect((await store.read()).exceptions).toEqual(["*.example.com"]);
+  });
+
+  it("asks the service worker to pause the tab at the address its top frame reported", async () => {
+    const { sent, ports, viewOf } = await setup();
+    const tab = page("https://a.example/x");
+    await runControl({ kind: "pause", on: true }, await viewOf(tab, false), tab, 4, ports);
+    await runControl({ kind: "pause", on: false }, await viewOf(tab, true), tab, 4, ports);
+    expect(sent).toEqual([
+      { type: "set-pause", tabId: 4, paused: true, url: "https://a.example/x" },
+      { type: "set-pause", tabId: 4, paused: false, url: "https://a.example/x" },
+    ]);
+  });
+
+  it("only resumes a tab with no content script, and does nothing where the switch is not offered", async () => {
+    const { sent, ports, viewOf } = await setup(["a.example"]);
+    const away: TabInfo = { kind: "unavailable" };
+    await runControl({ kind: "pause", on: true }, await viewOf(away, false), away, 4, ports);
+    await runControl({ kind: "pause", on: false }, await viewOf(away, true), away, 4, ports);
+    const listed = page("https://a.example/");
+    await runControl({ kind: "pause", on: true }, await viewOf(listed, false), listed, 4, ports);
+    await runControl({ kind: "pause", on: true }, await viewOf(page("https://b.example/"), false), page("https://b.example/"), undefined, ports);
+    expect(sent).toEqual([{ type: "set-pause", tabId: 4, paused: false, url: "" }]);
+  });
+
+  it("reports a pause the service worker refused", async () => {
+    const { ports, viewOf } = await setup([], false);
+    const tab = page("https://a.example/");
+    await expect(runControl({ kind: "pause", on: true }, await viewOf(tab, false), tab, 4, ports)).rejects.toBeInstanceOf(PauseFailed);
   });
 });

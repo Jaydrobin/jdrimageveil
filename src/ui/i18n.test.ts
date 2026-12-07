@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDirectory, listDirectories, listFiles, readText } from "../../tests/files.mjs";
-import { localize, msg, plural, useI18n, type I18nLike } from "./i18n";
+import { localize, msg, plural, text, useI18n, type I18nLike } from "./i18n";
 
 const LOCALES = "src/_locales";
 const REFERENCE = "ko";
@@ -122,6 +122,17 @@ describe("message lists", () => {
     useI18n(fake({ langTag: "ko", optionsExceptionCount_other: "사이트 $1개" }));
     expect(plural("optionsExceptionCount", 1)).toBe("사이트 1개");
     expect(msg("langTag")).toBe("ko");
+  });
+
+  it("formats numbers and lists for the shown list's language before substituting them", () => {
+    const fake = (messages: Record<string, string>): I18nLike => ({
+      getMessage: (key, subs = []) => (messages[key] ?? "").replace("$1", subs[0] ?? ""),
+    });
+    useI18n(fake({ langTag: "en", popupStatusWildcard: "<$1>", errorTooManyExceptions: "<$1>" }));
+    expect(text({ key: "popupStatusWildcard", args: [["*.a.example", "*.b.example", "*.c.example"]] })).toBe("<*.a.example, *.b.example, and *.c.example>");
+    expect(text({ key: "errorTooManyExceptions", args: [5000] })).toBe("<5,000>");
+    useI18n(fake({ langTag: "ko", popupStatusWildcard: "<$1>" }));
+    expect(text({ key: "popupStatusWildcard", args: [["*.a.example", "*.b.example"]] })).toBe("<*.a.example 및 *.b.example>");
   });
 });
 

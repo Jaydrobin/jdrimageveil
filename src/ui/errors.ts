@@ -1,11 +1,11 @@
 import type { ExceptionInputError } from "../storage/exceptions";
 import { MAX_EXCEPTIONS } from "../storage/schema";
 import { StorageError } from "../storage/store";
-import type { MessageKey } from "./i18n";
+import type { MessageKey, TextArg } from "./i18n";
 
 export interface Text {
   key: MessageKey;
-  args: (string | number)[];
+  args: TextArg[];
 }
 
 const INPUT_ERRORS: Record<ExceptionInputError, MessageKey> = {

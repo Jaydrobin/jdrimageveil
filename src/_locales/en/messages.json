@@ -68,9 +68,9 @@
     "message": "Not hidden: this site is an exception."
   },
   "popupStatusWildcard": {
-    "message": "Not hidden: the exception $ENTRY$ covers this site.",
+    "message": "Not hidden: this site is covered by $ENTRIES$ in the exceptions.",
     "placeholders": {
-      "entry": {
+      "entries": {
         "content": "$1"
       }
     }
@@ -85,9 +85,9 @@
     "message": "Remove from exceptions"
   },
   "popupStaysThroughWildcard": {
-    "message": "Even if removed, the exception $ENTRY$ keeps this site unhidden.",
+    "message": "Even if removed, this site stays unhidden through $ENTRIES$ in the exceptions.",
     "placeholders": {
-      "entry": {
+      "entries": {
         "content": "$1"
       }
     }

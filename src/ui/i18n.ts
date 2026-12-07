@@ -29,9 +29,17 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(langTag()).format(value);
 }
 
-// Numbers are formatted for the list's language before they are substituted.
-export function text(value: { key: MessageKey; args: (string | number)[] }): string {
-  return msg(value.key, ...value.args.map((arg) => (typeof arg === "number" ? formatNumber(arg) : arg)));
+export type TextArg = string | number | readonly string[];
+
+// Numbers and lists are formatted for the list's language before they are substituted.
+export function text(value: { key: MessageKey; args: TextArg[] }): string {
+  return msg(value.key, ...value.args.map(formatArg));
+}
+
+function formatArg(arg: TextArg): string {
+  if (typeof arg === "number") return formatNumber(arg);
+  if (typeof arg === "string") return arg;
+  return new Intl.ListFormat(langTag(), { type: "conjunction" }).format(arg);
 }
 
 export function plural(base: PluralKey, count: number): string {

@@ -71,9 +71,9 @@
     "message": "예외 사이트라 가리지 않습니다."
   },
   "popupStatusWildcard": {
-    "message": "예외 항목 $ENTRY$ 때문에 가리지 않습니다.",
+    "message": "예외 항목 $ENTRIES$ 때문에 가리지 않습니다.",
     "placeholders": {
-      "entry": {
+      "entries": {
         "content": "$1"
       }
     }
@@ -88,9 +88,9 @@
     "message": "예외에서 빼기"
   },
   "popupStaysThroughWildcard": {
-    "message": "빼더라도 예외 항목 $ENTRY$ 때문에 계속 가리지 않습니다.",
+    "message": "빼더라도 예외 항목 $ENTRIES$ 때문에 계속 가리지 않습니다.",
     "placeholders": {
-      "entry": {
+      "entries": {
         "content": "$1"
       }
     }
