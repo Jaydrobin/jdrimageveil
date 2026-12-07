@@ -57,9 +57,15 @@ const resizeObserver = new ResizeObserver((entries) => {
     if (mode.kind !== "off") {
       if (sheetCount() !== lastSheetCount) queueRescan(document);
       inBatch(() => {
-        for (const entry of entries) if (bgState.has(entry.target)) classifyBg(entry.target, entry);
+        for (const entry of entries) {
+          const state = bgState.get(entry.target);
+          if (state === undefined) continue;
+          if (freshlyRead.has(entry.target)) remeasureBg(entry.target, state, entry);
+          else classifyBg(entry.target, entry);
+        }
       });
     }
+    freshlyRead.clear();
     let probed = false;
     for (const entry of entries) {
       const target = entry.target;
@@ -161,13 +167,29 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
     writeBg(element, "");
     return;
   }
+  if (measured === undefined) freshlyRead.add(element);
   const state = old ?? { info, tokens: "", round: -1 };
   state.info = info;
   state.tokens = bgTokens(info, mode);
   bgState.set(element, state);
   writeBg(element, state.tokens);
-  const image = PARTS.some((part) => info[part].kind === "image");
-  if (state.round !== observeRound || (measured === undefined && image)) observeBg(element, state);
+  const unsized = PARTS.some((part) => info[part].kind === "image" && info[part].size === undefined);
+  if (state.round !== observeRound || unsized) observeBg(element, state, unsized);
+}
+
+// Elements whose style was read since the last ResizeObserver callback and has not changed since:
+// their first notification only brings sizes, so their style is not read a second time.
+const freshlyRead = new Set<Element>();
+
+function remeasureBg(element: Element, state: BgState, entry: ResizeObserverEntry): void {
+  const zoom = zoomOf(element);
+  const info = state.info;
+  if (info.self.kind !== "none") info.self = { ...info.self, size: entrySize(entry, zoom) };
+  for (const part of ["before", "after"] as const) {
+    if (info[part].kind !== "none") info[part] = { ...info[part], size: cssBoxSize(getComputedStyle(element, `::${part}`), zoom) };
+  }
+  state.tokens = bgTokens(info, mode);
+  writeBg(element, state.tokens);
 }
 
 function entrySize(entry: ResizeObserverEntry, zoom: number): Size {
@@ -179,8 +201,11 @@ function entrySize(entry: ResizeObserverEntry, zoom: number): Size {
 // elements, already measured, are observed in the next frame.
 const deferredObserve = new Set<Element>();
 
-function observeBg(element: Element, state: BgState): void {
+// Observing an element again with the same options brings no notification in Chrome, so an element
+// that needs a size is observed afresh.
+function observeBg(element: Element, state: BgState, renew = false): void {
   state.round = observeRound;
+  if (renew) resizeObserver.unobserve(element);
   if (inResize) {
     deferredObserve.add(element);
     requestFrame();
@@ -220,37 +245,52 @@ function syncBg(element: Element): void {
   writeBg(element, bgState.get(element)?.tokens ?? "");
 }
 
-// Visits an element, its descendants, and the registered roots they host, nested ones included.
-function visit(element: Element, callback: (element: Element) => void): void {
-  callback(element);
-  enterRoot(element, callback);
-  for (const inner of element.querySelectorAll("*")) {
-    callback(inner);
-    enterRoot(inner, callback);
+// Pages change the DOM in many small steps (the parser adds each node, a custom element's
+// connectedCallback each), and a classification after each would recalculate style each time. The
+// MutationObserver callback only records the changed subtrees; the next animation frame callback,
+// which still runs before that frame's paint, walks and classifies them.
+interface Work {
+  node: Element | ShadowRoot;
+  gen: number;
+  deep: boolean;
+}
+const work: Work[] = [];
+let workAt = 0;
+let walker: TreeWalker | null = null;
+// Work queued at generation g needs each element it covers classified after g. Frames stamp the
+// elements they classify, so overlapping subtrees are classified once.
+let workGen = 1;
+const classifiedAt = new WeakMap<Element, number>();
+const queuedAt = new WeakMap<Node, number>();
+let frameRequested = false;
+
+function queueWork(node: Element | ShadowRoot, deep = true): void {
+  if (mode.kind === "off") return;
+  if (deep) {
+    if (queuedAt.get(node) === workGen) return;
+    queuedAt.set(node, workGen);
   }
+  work.push({ node, gen: workGen, deep });
+  requestFrame();
 }
 
-function enterRoot(host: Element, callback: (element: Element) => void): void {
-  const root = hostRoots.get(host);
-  if (root !== undefined) for (const child of root.children) visit(child, callback);
+function clearWork(): void {
+  work.length = 0;
+  workAt = 0;
+  walker = null;
+  workGen++;
 }
 
 function rescanAll(): void {
   lastSheetCount = sheetCount();
   const root = document.documentElement;
-  if (root !== null) visit(root, classifyLater);
+  if (root !== null) queueWork(root);
 }
 
-// Stylesheet changes are rescanned once per frame, before that frame's style and paint.
-const pendingScopes = new Set<Document | ShadowRoot>();
-let frameRequested = false;
-
+// Stylesheet changes are rescanned in the next frame, before that frame's style and paint.
 function queueRescan(scope: Node): void {
-  if (mode.kind === "off") return;
-  if (scope instanceof ShadowRoot) pendingScopes.add(scope);
-  else if (scope === document) pendingScopes.add(document);
-  else return;
-  requestFrame();
+  if (scope instanceof ShadowRoot) queueWork(scope);
+  else if (scope === document) rescanAll();
 }
 
 function requestFrame(): void {
@@ -258,28 +298,64 @@ function requestFrame(): void {
   frameRequested = true;
   requestAnimationFrame(() => {
     frameRequested = false;
+    freshlyRead.clear();
     for (const element of deferredObserve) if (element.isConnected) resizeObserver.observe(element, BG_BOX);
     deferredObserve.clear();
-    if (mode.kind === "off") {
-      pendingScopes.clear();
-      pendingElements.clear();
-      return;
-    }
-    if (pendingScopes.has(document)) rescanAll();
-    else for (const root of pendingScopes) for (const child of (root as ShadowRoot).children) visit(child, classifyLater);
-    pendingScopes.clear();
+    if (mode.kind === "off") return clearWork();
     // Hiding never waits for this, so a large rescan is spread over frames rather than made one long task.
+    const stamp = workGen++;
     const deadline = performance.now() + FRAME_BUDGET_MS;
-    let count = 0;
+    let done = false;
     inBatch(() => {
-      for (const element of pendingElements) {
-        if (++count % 32 === 0 && performance.now() > deadline) break;
-        pendingElements.delete(element);
-        if (element.isConnected) classifyBg(element);
-      }
+      done = walkWork(stamp, deadline);
     });
-    if (pendingElements.size > 0) requestFrame();
+    if (!done) requestFrame();
   });
+}
+
+// Returns false when the time ran out first; the walker keeps its place for the next frame.
+function walkWork(stamp: number, deadline: number): boolean {
+  let count = 0;
+  const step = (element: Element, gen: number): boolean => {
+    if ((classifiedAt.get(element) ?? 0) < gen) {
+      classifiedAt.set(element, stamp);
+      classifyBg(element);
+    }
+    const root = hostRoots.get(element);
+    if (root !== undefined) work.push({ node: root, gen, deep: true });
+    return ++count % 32 !== 0 || performance.now() <= deadline;
+  };
+  for (let item = work[workAt]; item !== undefined; item = work[workAt]) {
+    const { node, gen, deep } = item;
+    // A walker whose place the page removed would leave the rest of its subtree unvisited.
+    if (walker !== null && !node.contains(walker.currentNode)) walker = null;
+    if (walker === null) {
+      if (!node.isConnected) {
+        workAt++;
+        continue;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const element = node as Element;
+        if (!deep || element.firstElementChild === null) {
+          workAt++;
+          if (!step(element, gen)) return false;
+          continue;
+        }
+        walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+        if (!step(element, gen)) return false;
+      } else {
+        walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+      }
+    }
+    for (let next = walker.nextNode(); next !== null; next = walker.nextNode()) {
+      if (!step(next as Element, gen)) return false;
+    }
+    walker = null;
+    workAt++;
+  }
+  work.length = 0;
+  workAt = 0;
+  return true;
 }
 
 const FRAME_BUDGET_MS = 8;
@@ -340,23 +416,24 @@ function registerRoot(root: ShadowRoot): void {
   listenForBackgrounds(root);
   for (const element of root.querySelectorAll(RELEASABLE)) added(element);
   // Declarative roots nested in this one, and roots attached in it before it was found.
-  inBatch(() => {
-    for (const element of root.querySelectorAll("*")) {
-      classifyLater(element);
-      checkHost(element);
-    }
-  });
+  for (const element of root.querySelectorAll("*")) checkHost(element);
+  queueWork(root);
 }
 
-// Pages often change the DOM in many small steps (a custom element's connectedCallback each), and
-// a classification after each would recalculate style each time. Elements are collected and
-// classified in the next animation frame callback, which still runs before that frame's paint.
-const pendingElements = new Set<Element>();
+// A released part that the page changes could now hold a large photo, so the changed element itself
+// is classified at the end of the MutationObserver callback rather than left for a frame.
+function classifySoon(element: Element): void {
+  if (bgState.get(element)?.tokens.includes("shown-") === true) urgentElements.add(element);
+}
 
-function classifyLater(element: Element): void {
-  if (mode.kind === "off") return;
-  pendingElements.add(element);
-  requestFrame();
+const urgentElements = new Set<Element>();
+
+function classifyUrgent(): void {
+  if (urgentElements.size === 0) return;
+  inBatch(() => {
+    for (const element of urgentElements) if (element.isConnected) classifyBg(element);
+  });
+  urgentElements.clear();
 }
 
 function checkHost(element: Element): void {
@@ -451,17 +528,18 @@ if (tracking) {
 
 // Microtask after the page's change, before the next paint; it reads no layout.
 const mutationObserver = new MutationObserver((records) => {
-  const batch = pendingElements;
   for (const element of parserOpen) askOpen(element);
   let last: Node | null = null;
+  let foreign = false;
   for (const record of records) {
     if (record.type === "childList") {
+      foreign = true;
       if (record.target === document) syncRoot();
       const inDocument = record.target.getRootNode() === document;
       if (isSheetOwner(record.target)) queueRescan(record.target.getRootNode());
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
-        if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, batch);
+        if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element);
         if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
         if (inDocument) last = node;
       }
@@ -473,22 +551,31 @@ const mutationObserver = new MutationObserver((records) => {
     } else if (record.attributeName === BG) {
       syncBg(record.target as Element);
     } else if (mode.kind !== "off") {
-      changedAttribute(record.target as Element, record.attributeName, batch);
+      foreign = true;
+      changedAttribute(record.target as Element, record.attributeName);
     }
   }
   if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
-  if (pendingElements.size > 0) requestFrame();
+  // Style read in this frame's classification may be stale once the page has changed the DOM.
+  if (foreign) freshlyRead.clear();
+  classifyUrgent();
 });
 mutationObserver.observe(document, OBSERVE_TREE);
 
+// By name: instanceof across the isolated world costs more, and the parser reports every node.
 function isSheetOwner(node: Node): boolean {
-  return node instanceof HTMLStyleElement || node instanceof HTMLLinkElement;
+  if (node.nodeType !== Node.ELEMENT_NODE) return false;
+  const name = (node as Element).localName;
+  return name === "style" || name === "link";
 }
 
-function addedForBackgrounds(element: Element, batch: Set<Element>): void {
+function addedForBackgrounds(element: Element): void {
   if (mode.kind !== "off") {
-    visit(element, (inner) => batch.add(inner));
-    if (isSheetOwner(element) || element.querySelector("style, link") !== null) queueRescan(element.getRootNode());
+    queueWork(element);
+    classifySoon(element);
+    // The parser adds elements one by one, before their children: most have nothing below them yet.
+    const owns = element.firstElementChild === null ? isSheetOwner(element) : element.querySelector("style, link") !== null || isSheetOwner(element);
+    if (owns) queueRescan(element.getRootNode());
   } else {
     // A copied attribute is not ours.
     if (element.hasAttribute(BG)) element.removeAttribute(BG);
@@ -498,10 +585,10 @@ function addedForBackgrounds(element: Element, batch: Set<Element>): void {
 
 // An inline style reaches descendants only through custom properties; other attributes can match
 // selectors for the element's descendants and for the roots they host.
-function changedAttribute(element: Element, name: string | null, batch: Set<Element>): void {
+function changedAttribute(element: Element, name: string | null): void {
   if (isSheetOwner(element)) queueRescan(element.getRootNode());
-  if (name === "style" && !(element.getAttribute("style") ?? "").includes("--")) batch.add(element);
-  else visit(element, (inner) => batch.add(inner));
+  queueWork(element, name !== "style" || (element.getAttribute("style") ?? "").includes("--"));
+  classifySoon(element);
 }
 
 if (tracking) {
@@ -529,8 +616,9 @@ function setMode(next: Mode): void {
   resizeObserver.disconnect();
   observeRound++;
   deferredObserve.clear();
-  pendingScopes.clear();
-  pendingElements.clear();
+  clearWork();
+  urgentElements.clear();
+  freshlyRead.clear();
   for (const element of parserOpen) resizeObserver.observe(element);
   shown = new WeakSet();
   const scopes: ParentNode[] = [document];
