@@ -29,3 +29,7 @@ D-026 | 2026-12-07 | active | Media inside shadow roots is hidden by roadmap tas
 D-027 | 2026-12-07 | active | Shadow roots: a MAIN-world script wraps attachShadow and the adoptedStyleSheets setter and tells the isolated script by DOM events; it holds no settings or data | PR #5
 D-028 | 2026-12-07 | active | Declarative and nested roots are found by the content script's MutationObserver with chrome.dom.openOrClosedShadowRoot on elements that can host a root | PR #5
 D-029 | 2026-12-07 | active | In shadow roots, hiding is one constructed sheet from content.css, first in adoptedStyleSheets; :host-context(html) follows the off attribute | PR #5
+D-030 | 2026-12-07 | active | Background images of elements and their ::before/::after are hidden from document_start and shown only once classified as released (D-008) | PR #6
+D-031 | 2026-12-07 | active | A background part is released when every layer is a gradient, or when its border box times CSS zoom passes D-021's size test | PR #6
+D-032 | 2026-12-07 | active | A hidden background part above the limit shows the icon as a border-image fill over its background color, under its content; no icon on inline boxes, html or body | PR #6
+D-033 | 2026-12-07 | active | Task 3 hides non-gradient background-image layers only; border-image, list-style-image and pseudo-elements besides ::before/::after stay shown | PR #6

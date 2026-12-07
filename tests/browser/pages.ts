@@ -27,6 +27,39 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
     }
   });
   const sel = 'img, input[type="image"], video';
+  // Background images (elements marked data-bg): every part with a url() layer that is not small must
+  // have all its layers sized 0 whenever this runs. Parts marked data-sprite that are small but still
+  // hidden are logged as blinks.
+  __iv.blinks = [];
+  const px = (v) => (v.endsWith("px") ? parseFloat(v) : NaN);
+  const cssBox = (cs) => cs.boxSizing === "border-box"
+    ? [px(cs.width), px(cs.height)]
+    : [px(cs.width) + px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth),
+       px(cs.height) + px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth)];
+  __iv.checkBg = (t, box) => {
+    if (!__iv.check || !t.isConnected) return;
+    for (const part of ["", "::before", "::after"]) {
+      const cs = getComputedStyle(t, part || null);
+      if (part && (cs.content === "none" || cs.content === "normal")) continue;
+      if (!cs.backgroundImage.includes("url(")) continue;
+      let [w, h] = part ? cssBox(cs) : box ? [box.inlineSize, box.blockSize] : [t.getBoundingClientRect().width, t.getBoundingClientRect().height];
+      if (Number.isNaN(w) || Number.isNaN(h)) w = h = Infinity;
+      const small = w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
+      const hidden = cs.backgroundSize.split(",").every((size) => size.trim() === "0px 0px");
+      if (!small && !hidden) __iv.violations.push({ id: t.id + part, w, h });
+      if (small && hidden && t.hasAttribute("data-sprite")) __iv.blinks.push(t.id + part);
+    }
+  };
+  const bro = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      __iv.seen[e.target.id] = e.borderBoxSize[0].inlineSize + "x" + e.borderBoxSize[0].blockSize;
+      __iv.checkBg(e.target, e.borderBoxSize[0]);
+    }
+  });
+  // Hover changes no size; this listener runs after the extension's, which was added first.
+  document.addEventListener("mouseover", (e) => {
+    for (const n of e.composedPath()) if (n.nodeType === 1 && n.hasAttribute("data-bg")) __iv.checkBg(n);
+  }, true);
   // Shadow roots: the page passes the roots it attaches to watch(); declarative roots are found on
   // their host, closed ones through ElementInternals the host keeps (x-dsd below).
   __iv.roots = [];
@@ -35,6 +68,7 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
     if (n.nodeType !== 1) return;
     for (const x of [n, ...n.querySelectorAll("*")]) {
       if (x.matches(sel)) ro.observe(x, { box: "device-pixel-content-box" });
+      if (x.hasAttribute("data-bg")) bro.observe(x, { box: "border-box" });
       const root = rootOf(x);
       if (root) __iv.watch(root);
     }
@@ -188,6 +222,63 @@ __iv.make(__detached, "closed", '<img id="det-img" src="/img?w=200&h=150">');
       `<div id="grow-host"></div>
 <script>__iv.make(document.getElementById("grow-host"), "closed", '<img id="sg" src="/img?w=32&h=32" style="width:32px;height:32px">');</script>`,
     ),
+  // Background images (task 3). Images are red; nothing red may show where a photo is hidden.
+  bg: () =>
+    page(
+      `<style>
+#hero { width: 600px; height: 300px; background: #123 url(/img?w=600&h=300); color: #fff; }
+#sprite { display: inline-block; width: 24px; height: 24px; background: url(/img?w=48&h=24) 0 0; }
+#bar { display: inline-block; width: 600px; height: 60px; background: linear-gradient(red, red); }
+#hover { display: inline-block; width: 200px; height: 50px; background: linear-gradient(#ccc, #ddd); }
+#hover:hover { background: url(/img?w=200&h=50); }
+#card { display: inline-block; vertical-align: top; position: relative; width: 300px; height: 200px; }
+#card::before { content: ""; position: absolute; inset: 0; background: url(/img?w=300&h=200); }
+#more::after { content: ""; display: inline-block; width: 12px; height: 12px; background: url(/img?w=12&h=12); }
+#tag { display: inline-block; vertical-align: top; position: relative; width: 100px; height: 40px; }
+#tag::before { content: ""; position: absolute; left: 0; top: 0; width: 12px; height: 12px; background: url(/img?w=12&h=12); }
+#tag.big::before { width: 200px; height: 150px; }
+#later, #styled { display: inline-block; vertical-align: top; width: 400px; height: 120px; }
+.photo { background: url(/img?w=400&h=120); }
+#imgbg { background: red; }
+#imgsmall { padding: 6px; background: red; }
+</style>`,
+      `<div id="hero" data-bg>Headline over a photo</div>
+<p><span id="sprite" data-bg data-sprite></span> <a id="more" href="#" data-bg data-sprite>more</a>
+<img id="imgbg" src="/img?w=200&h=150&c=0000ff"> <img id="imgsmall" src="/img?w=24&h=24&c=0000ff"> <span id="tag" data-bg></span></p>
+<div id="bar" data-bg></div> <div id="hover" data-bg></div>
+<div><div id="card" data-bg></div> <div id="later" data-bg></div> <div id="styled" data-bg></div></div>`,
+    ),
+  // A stylesheet added after load gives a hero and a sprite their backgrounds.
+  "bg-late": () =>
+    page(
+      "",
+      `<div id="late-hero" data-bg style="width:400px;height:200px"></div><span id="late-sprite" data-bg style="display:inline-block;width:16px;height:16px"></span>`,
+    ),
+  "bg-grow": () => page("", `<div id="bg-g" data-bg style="width:32px;height:32px;background:url(/img?w=32&h=32)"></div>`),
+  // An element whose own background goes and comes back while its ::after keeps it tracked, and one
+  // whose background a media query turns from a gradient into a photo.
+  "bg-swap": () =>
+    page(
+      `<style>
+#swap { position: relative; width: 24px; height: 24px; background: url(/img?w=24&h=24); }
+#swap::after { content: ""; position: absolute; left: 0; top: 0; width: 4px; height: 4px; background: linear-gradient(#ccc, #ccc); }
+#swap.wide { width: 400px; height: 120px; background: none; }
+#swap.wide.photo { background: url(/img?w=400&h=120); }
+#mq { width: 100px; height: 40px; background: linear-gradient(#ccc, #ddd); }
+@media (max-width: 1000px) { #mq { width: 400px; height: 120px; background: url(/img?w=400&h=120); } }
+</style>`,
+      `<div id="swap" data-bg></div><div id="mq" data-bg></div>`,
+    ),
+  "bg-shadow": () =>
+    page(
+      "",
+      `<div id="bo-host"></div><div id="bc-host"></div>
+<script>
+const shadowBg = (p) => \`<style>.hero { width: 300px; height: 200px; background: url(/img?w=300&h=200); } .over { position: relative; width: 300px; height: 100px; } .over::before { content: ""; position: absolute; inset: 0; background: url(/img?w=300&h=100); } .sprite { display: inline-block; width: 16px; height: 16px; background: url(/img?w=16&h=16); }</style><div id="\${p}hero" class="hero" data-bg></div><div id="\${p}over" class="over" data-bg></div><span id="\${p}sprite" class="sprite" data-bg></span>\`;
+__iv.make(document.getElementById("bo-host"), "open", shadowBg("bo-"));
+__iv.make(document.getElementById("bc-host"), "closed", shadowBg("bc-"));
+</script>`,
+    ),
   "shadow-frames": (_q, port) =>
     page(
       "",
@@ -250,6 +341,18 @@ function splitDeclarative(query: URLSearchParams): string[] {
   ];
 }
 
+// The parser stops inside a declarative root between a nested host and its template, then adds a
+// sibling after the nested host, so the nested root is not the root's last element when it appears.
+function splitNested(): string[] {
+  const watch = `<script>__iv.watch(document.getElementById("outer-host").shadowRoot.getElementById("nested-host").shadowRoot)</script>`;
+  const [head, tail] = page("", "@@").split("@@") as [string, string];
+  return [
+    `${head}<div id="outer-host"><template shadowrootmode="open"><p>outer</p><div id="nested-host">${PAD}`,
+    `<template shadowrootmode="open"><img id="nested-img" src="/img?w=200&h=150">${watch}</template></div><p>after</p>${PAD}`,
+    `</template></div><p>end</p>${tail}`,
+  ];
+}
+
 export function respond(pathname: string, query: URLSearchParams, port: number): Response {
   if (pathname === "/img") {
     const w = Number(query.get("w") ?? 10);
@@ -261,6 +364,8 @@ export function respond(pathname: string, query: URLSearchParams, port: number):
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/></svg>`,
     };
   }
+  if (pathname === "/css/late") return { status: 200, type: "text/css", body: "#late-hero { background: url(/img?w=400&h=200); } #late-sprite { background: url(/img?w=16&h=16); }" };
+  if (pathname === "/stream/split-nested") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitNested() };
   if (pathname === "/stream/split-declarative") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitDeclarative(query) };
   const builder = pathname.startsWith("/page/") ? PAGES[pathname.slice("/page/".length)] : undefined;
   if (builder === undefined) return { status: 404, type: "text/plain", body: "" };

@@ -240,3 +240,43 @@ export async function boxesDeep(page: Page, ids: string[]): Promise<Box[]> {
 export async function syncChecks(page: Scope): Promise<string[]> {
   return page.evaluate(() => (window as unknown as DeepWindow).__iv.sync);
 }
+
+export const BG = "data-imageveil-bg";
+
+export interface BgPart {
+  tokens: string;
+  // Every background layer of the part is sized 0 (hidden).
+  hidden: boolean;
+  icon: boolean;
+}
+
+// The state of an element's part (element itself, ::before or ::after), also inside watched roots.
+export async function bgPart(scope: Scope, id: string, part: "" | "::before" | "::after" = ""): Promise<BgPart> {
+  return scope.evaluate(
+    ([elementId, pseudo, attr]) => {
+      const element = (window as unknown as DeepWindow).__iv.find(elementId as string);
+      if (element === null) throw new Error(`missing #${elementId}`);
+      const style = getComputedStyle(element, (pseudo as string) || null);
+      return {
+        tokens: element.getAttribute(attr as string) ?? "",
+        hidden: style.backgroundSize.split(",").every((size) => size.trim() === "0px 0px"),
+        icon: style.borderImageSource.startsWith('url("data:image/svg+xml'),
+      };
+    },
+    [id, part, BG] as const,
+  );
+}
+
+export async function waitBgTokens(scope: Scope, id: string, has: string, present = true): Promise<void> {
+  await scope.waitForFunction(
+    ([elementId, attr, token, want]) => {
+      const element = (window as unknown as DeepWindow).__iv.find(elementId as string);
+      return element !== null && (element.getAttribute(attr as string) ?? "").split(" ").includes(token as string) === want;
+    },
+    [id, BG, has, present] as const,
+  );
+}
+
+export async function blinks(scope: Scope): Promise<string[]> {
+  return scope.evaluate(() => (window as unknown as { __iv: { blinks: string[] } }).__iv.blinks);
+}

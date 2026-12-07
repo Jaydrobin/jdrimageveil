@@ -98,6 +98,16 @@ describe("shadow roots", () => {
     expect((await indicator(page)).violations).toEqual([]);
   });
 
+  // Found when parsing ends at the latest; before that it can paint (a gap of the design).
+  it("hides a declarative root nested in one the parser paused inside", async () => {
+    const page = await browser.newPage();
+    await page.goto(server.url("localhost", "/stream/split-nested"));
+    await page.waitForFunction(() => document.readyState === "complete");
+    await waitImagesCompleteDeep(page);
+    expect(await isHiddenDeep(page, "nested-img")).toBe(true);
+    expect(await redPixels(browser, page, [VIEWPORT])).toEqual([0]);
+  });
+
   it("hides a root inside a closed root and a root attached while its host was detached", async () => {
     const page = await openPage("/page/shadow-nested");
     expect(await syncChecks(page)).toEqual(["inner-img:true"]);

@@ -75,7 +75,7 @@ The task that checks a source writes the findings in its design doc and puts tha
 | 1 | Settings storage and exception-domain matching | Risky | 0 | none | done |
 | 2 | Hide first and release small icons | Risky | 1 | local check | done |
 | 7 | Hide media inside shadow roots | Risky | 2 | local check | done |
-| 3 | Hide CSS background images | Risky | 2 | local check | planned |
+| 3 | Hide CSS background images | Risky | 2 | local check | done |
 | 4 | Hiding styles and Alt preview | Risky | 3 | local check | planned |
 | 5 | Popup, options, pause and shortcuts | Risky | 2 (can run alongside 3 and 4) | local check | planned |
 | 6 | Settings backup and first-release wrap-up | Risky | 1 to 5, 7 | local check | planned |
