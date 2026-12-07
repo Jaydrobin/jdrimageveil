@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   compileExceptions,
   exceptionEntryForUrl,
-  isExcepted,
   isNormalizedExceptionEntry,
   normalizeExceptionInput,
 } from "./exceptions";
@@ -191,17 +190,8 @@ describe("compileExceptions", () => {
     expect(matcher.matches(url)).toBe(expected);
   });
 
-  it("finds no match anywhere for an empty list", () => {
-    const empty = compileExceptions([]);
-    for (const [url] of table) expect(empty.matches(url)).toBe(false);
-  });
-
   it("skips entries that are not normalized, so damage only loses matches", () => {
     const damaged = compileExceptions(["Example.com", "*.com", "*", "", " example.com", "example.com.", 42, null, { host: "example.com" }, "*.10.0.0.1"]);
     for (const [url] of table) expect(damaged.matches(url)).toBe(false);
-  });
-
-  it("matches the same as isExcepted", () => {
-    for (const [url, expected] of table) expect(isExcepted(url, entries)).toBe(expected);
   });
 });

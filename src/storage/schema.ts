@@ -110,8 +110,7 @@ function readExceptions(value: unknown): { exceptions: string[]; repaired: boole
   return { exceptions: [...kept], repaired: kept.size !== value.length };
 }
 
-// Pure: reading never writes back. Damaged parts fall back on their own; the caller decides
-// whether a write may follow (see the status).
+// Reading never writes back; the caller decides from the status whether a write may follow.
 export function readStored(raw: unknown): Snapshot {
   if (raw === undefined) return defaultSnapshot("empty");
   if (!isRecord(raw)) return defaultSnapshot("unreadable");
@@ -158,7 +157,7 @@ export function applySettingsPatch(current: Settings, patch: unknown): Settings 
 }
 
 export function validateSettings(value: unknown): Settings | ValidationError {
-  if (!isRecord(value) || SETTING_KEYS.some((key) => !(key in value))) return "invalid-value";
+  if (!isRecord(value) || SETTING_KEYS.some((key) => !Object.hasOwn(value, key))) return "invalid-value";
   return applySettingsPatch(DEFAULT_SETTINGS, value);
 }
 

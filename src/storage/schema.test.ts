@@ -166,6 +166,10 @@ describe("validateSettings", () => {
     expect(validateSettings({ ...DEFAULT_SETTINGS, enabled: false })).toEqual({ ...DEFAULT_SETTINGS, enabled: false });
   });
 
+  it("refuses fields that are only inherited", () => {
+    expect(validateSettings(Object.create({ ...DEFAULT_SETTINGS }))).toBe("invalid-value");
+  });
+
   it("refuses missing fields", () => {
     const { blurPx: _, ...partial } = DEFAULT_SETTINGS;
     expect(validateSettings(partial)).toBe("invalid-value");

@@ -16,8 +16,8 @@ const WILDCARD_PREFIX = "*.";
 // The URL parser silently drops tabs and newlines, which would join two typed words into one host.
 const WHITESPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f]/;
 const IPV4 = /^\d+\.\d+\.\d+\.\d+$/;
-// Typed hosts are parsed, never fetched, as the host of an http URL. The scheme stays apart from
-// `//` because tools/check_code.py flags literal remote URLs in src/.
+// tools/check_code.py refuses literal remote URLs in src/; typed hosts are only parsed as the host
+// of an http URL, never fetched.
 const PARSE_SCHEME = "http:";
 
 function isIp(host: string): boolean {
@@ -28,8 +28,7 @@ function isIp(host: string): boolean {
 function canonicalHost(hostname: string): string | null {
   const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
   if (host === "") return null;
-  // Chrome percent-encodes `*` and some other code points in hosts where Node keeps or rejects
-  // them; refusing both keeps entries identical across the two parsers.
+  // `*` is valid only as the wildcard prefix, and Chrome turns it into `%2A` inside a host.
   if (host.includes("%") || host.includes("*")) return null;
   if (!host.startsWith("[") && host.split(".").includes("")) return null;
   return host;
@@ -122,8 +121,4 @@ export function compileExceptions(entries: readonly unknown[]): ExceptionMatcher
       }
     },
   };
-}
-
-export function isExcepted(url: string, entries: readonly unknown[]): boolean {
-  return compileExceptions(entries).matches(url);
 }
