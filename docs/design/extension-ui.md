@@ -149,7 +149,7 @@ The SVG source lives at `src/icons/icon.svg`; `tools/make-icons.mjs` renders it 
 
 ## Build
 
-`tools/build.mjs` adds `popup` (src/popup/popup.ts) and `options` (src/options/options.ts) to the IIFE entry points (D-005) and copies `src/popup/popup.html`, `src/popup/popup.css`, `src/options/options.html`, `src/options/options.css`, `src/ui/common.css`, `src/_locales/` and `src/icons/*.png` to dist/. Each copied file is listed in the build script (no globbing of whole folders, so a stray file never ships). The build checks that every file the manifest and the HTML files reference exists in dist/.
+`tools/build.mjs` adds `popup` (src/popup/popup.ts) and `options` (src/options/options.ts) to the IIFE entry points (D-005) and copies `src/popup/popup.html`, `src/popup/popup.css`, `src/options/options.html`, `src/options/options.css`, `src/ui/common.css`, the `messages.json` of each language folder under `src/_locales/`, and `src/icons/*.png` to dist/. Every other copied file is listed in the build script by name (no globbing of whole folders, so a stray file never ships). The build checks that every file the manifest and the HTML files reference exists in dist/.
 
 ## Shadow-root gap (fix)
 
@@ -168,7 +168,7 @@ The popup is opened as a tab (`chrome-extension://<id>/popup.html`); an init scr
 
 - Popup: add the current site as an exception → that tab turns off, another site's tab stays hidden; remove → hidden again; global switch → every open tab turns off and on; a chrome:// tab shows the unavailable state; a wildcard-only match shows the entry and no remove button.
 - Pause: tabs A and B on the same host; pause A → A off, B hidden; a new same-origin iframe in A is off; a reload of A stays off; A navigating to another host is hidden and its record is gone, and so is the record of a tab that went to a browser page, which stays hidden when it comes back; pause off → A hidden at once (the html off attribute is gone in the same answer) and a preview in progress ended.
-- Options: style, blur strength, solid color, icon limit and preview key changed on the page reach an open tab's html attributes and values; a typed wildcard entry turns a subdomain's tab off; an invalid entry shows its message and writes nothing; a write from the popup shows in an open options page without reload.
+- Options: style, blur strength, solid color, icon limit and preview key changed on the page reach an open tab's html attributes and values; a mouse drag of the blur slider writes once, and after a drag released where it began the slider still follows stored changes; a typed wildcard entry turns a subdomain's tab off; an invalid entry shows its message and writes nothing; an entry already listed writes nothing, clears the field and stays highlighted until the user types; a write from the popup shows in an open options page without reload.
 - Shadow: an added subtree with a declarative and a cloned root one level down hides the media in them.
 - Screens (looked at, not asserted): popup and options page in ko and en (`LANGUAGE`, one browser per language), light and dark (`emulateMedia`), options at 1280, 601 and 599 px; popup at its 320 px.
 

@@ -126,6 +126,20 @@ blur.addEventListener("change", () => {
   dragging = false;
   update({ blurPx: Number(blur.value) });
 });
+// A drag released where it began fires no change. The slider fires change while handling the release,
+// so the next task knows whether it came; rendering here instead would put back the stored value first.
+addEventListener(
+  "pointerup",
+  () => {
+    if (!dragging) return;
+    setTimeout(() => {
+      if (!dragging) return;
+      dragging = false;
+      render();
+    });
+  },
+  true,
+);
 // Chrome fires change when the color picker closes, input while it is open.
 solid.addEventListener("input", () => (solidValue.textContent = solid.value));
 solid.addEventListener("change", () => update({ solidColor: solid.value }));
@@ -145,6 +159,7 @@ addForm.addEventListener("submit", (event) => {
   const input = exceptionInput.value;
   highlighted = alreadyListed(input, snapshot?.exceptions ?? []);
   if (highlighted !== null) {
+    exceptionInput.value = "";
     inputError.hidden = false;
     inputError.textContent = msg("optionsAlreadyListed");
     render();

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import { STORAGE_KEY, type StoredData } from "../../src/storage/schema";
+import { DEFAULT_SETTINGS, STORAGE_KEY, toStored, type StoredData } from "../../src/storage/schema";
 import { launch, recordState, waitOff, waitShown, waitStyle, type Browser } from "./harness";
 import { startServer, type TestServer } from "./node.mjs";
 import { respond } from "./pages";
@@ -105,6 +105,35 @@ describe("options page", () => {
     expect((await stored())!.revision).toBe(before + 1);
   });
 
+  it("writes a real drag of the slider, and follows stored changes after a drag that ends where it began", async () => {
+    await browser.writeSettings({ style: "blur", blurPx: 20 });
+    const options = await openOptions();
+    await options.locator("#blur-row").waitFor();
+    await options.waitForFunction(() => (document.getElementById("blur") as HTMLInputElement).value === "20");
+    const box = (await options.locator("#blur").boundingBox())!;
+    const y = box.y + box.height / 2;
+    const at = (value: number) => box.x + 8 + ((box.width - 16) * (value - 1)) / 99;
+
+    await options.mouse.move(at(20), y);
+    await options.mouse.down();
+    await options.mouse.move(at(70), y, { steps: 4 });
+    await options.mouse.up();
+    await expect.poll(async () => (await stored())?.settings.blurPx).toBeGreaterThan(50);
+    const dragged = (await stored())!.settings.blurPx;
+    expect(await options.locator("#blur").inputValue()).toBe(String(dragged));
+
+    // Released at its starting value: the slider fires input but no change.
+    await options.mouse.move(at(dragged), y);
+    await options.mouse.down();
+    await options.mouse.move(at(90), y, { steps: 3 });
+    await options.mouse.move(at(dragged), y, { steps: 3 });
+    await options.mouse.up();
+    // The page's own write raised the revision past the harness's count.
+    const current = (await stored())!;
+    await browser.writeRaw(toStored(current.revision + 1, { ...DEFAULT_SETTINGS, style: "blur", blurPx: 33 }, []));
+    await options.waitForFunction(() => (document.getElementById("blur") as HTMLInputElement).value === "33");
+  });
+
   it("adds a typed wildcard, refuses invalid input without writing, and removes entries", async () => {
     const tab = await browser.newPage();
     await tab.goto(`http://b.a.localhost:${server.port}/page/inner`);
@@ -129,6 +158,9 @@ describe("options page", () => {
     await options.locator("#add-form button").click();
     await options.locator("#exceptions li.highlight").waitFor();
     expect((await stored())!.revision).toBe(revision);
+    expect(await options.locator("#exception-input").inputValue()).toBe("");
+    await options.locator("#exception-input").pressSequentially("x");
+    await options.locator("#exceptions li.highlight").waitFor({ state: "detached" });
 
     await options.locator("#exceptions li button").click();
     await waitOff(tab, false);

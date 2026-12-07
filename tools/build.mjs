@@ -47,8 +47,9 @@ const copies = {
   "icons/icon-48.png": "src/icons/icon-48.png",
   "icons/icon-128.png": "src/icons/icon-128.png",
 };
-for (const locale of await readdir(`${root}src/_locales`)) {
-  copies[`_locales/${locale}/messages.json`] = `src/_locales/${locale}/messages.json`;
+// Each language folder ships its message list only; other files there are not copied.
+for (const entry of await readdir(`${root}src/_locales`, { withFileTypes: true })) {
+  if (entry.isDirectory()) copies[`_locales/${entry.name}/messages.json`] = `src/_locales/${entry.name}/messages.json`;
 }
 for (const [to, from] of Object.entries(copies)) {
   await mkdir(dirname(`${outdir}/${to}`), { recursive: true });
