@@ -203,5 +203,43 @@ describe("hiding styles", () => {
     expect(seen).toBe("icon-self|none");
     await page.evaluate(() => document.getElementById("thumb")!.replaceChildren());
     await waitBgTokens(page, "thumb", "blur-self");
+    // A class that gives it a ::before box is content too.
+    const boxed = await page.evaluate(
+      () =>
+        new Promise<string>((done) => {
+          const thumb = document.getElementById("thumb")!;
+          new MutationObserver(() => done(`${thumb.getAttribute("data-imageveil-bg")}|${getComputedStyle(thumb).filter}`)).observe(thumb, { attributeFilter: ["class"] });
+          thumb.classList.add("boxed");
+        }),
+    );
+    expect(boxed).toBe("icon-self|none");
+  });
+
+  it("keeps the icon under blur on shadow hosts, form controls and embedded content", async () => {
+    await browser.writeSettings({ style: "blur" });
+    const page = await openPage("/page/styles");
+    await waitBgTokens(page, "thumb", "blur-self");
+    const ids = ["so-full", "sc-full", "search", "area", "board", "embedded"];
+    await page.evaluate(() => {
+      const bg = "display: inline-block; width: 200px; height: 150px; background: url(/img?w=200&h=150);";
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div id="so-full" style="${bg}"></div><div id="sc-full" style="${bg}"></div><input id="search" type="search" style="${bg} height: 36px;"><textarea id="area" style="${bg}"></textarea><canvas id="board" style="${bg}"></canvas><iframe id="embedded" style="${bg}"></iframe><div id="later" style="${bg}"></div>`,
+      );
+      document.getElementById("so-full")!.attachShadow({ mode: "open" }).innerHTML = "<p>Shadow text</p>";
+      document.getElementById("sc-full")!.attachShadow({ mode: "closed" }).innerHTML = "<p>Shadow text</p>";
+    });
+    await page.waitForFunction((list) => list.every((id) => document.getElementById(id)!.hasAttribute("data-imageveil-bg")), ids);
+    const tokens = await page.evaluate((list) => list.map((id) => document.getElementById(id)!.getAttribute("data-imageveil-bg")), ids);
+    expect(tokens).toEqual(ids.map(() => "icon-self"));
+    // A root attached after the host was blurred is content from the moment it exists.
+    await waitBgTokens(page, "later", "blur-self");
+    const later = await page.evaluate(() => {
+      const host = document.getElementById("later")!;
+      host.attachShadow({ mode: "closed" }).innerHTML = "<p>Shadow text</p>";
+      return `${host.getAttribute("data-imageveil-bg")}|${getComputedStyle(host).filter}`;
+    });
+    expect(later).toBe("icon-self|none");
+    expect((await indicator(page)).violations).toEqual([]);
   });
 });

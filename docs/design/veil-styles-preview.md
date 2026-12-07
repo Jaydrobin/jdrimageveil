@@ -43,7 +43,7 @@ Sources: probes run in this container on Chromium 158.0.8127.88 (Chrome for Test
 
 - Blur shows the pixels, so it cannot move them out; it blurs the element instead. The box, the hit-test area and the layout stay as they are (probe). Clipping to the border box keeps the blur from spilling over neighbors; it also cuts the page's box-shadow and outline while hidden.
 - Blur on video blurs its controls, which stay where they are and stay clickable; video follows the style like the other kinds so the three kinds look the same.
-- A background image cannot be blurred apart from the element's text and children (no `filter()` in Chromium), and a filter on an element with descendants moves its absolutely positioned descendants and blurs its text. So only parts with no content of their own are blurred: an element with no element children, no text other than white space and no ::before or ::after box; a ::before or ::after whose `content` is the empty string. Thumbnails drawn as empty `div`s and photo overlays drawn as `::before { content: "" }` are of that kind. Other hidden parts above the limit show the broken-image icon, which keeps the page's background color under their text; a solid fill would cover it, and blurring the whole element would blur the text and move its positioned descendants.
+- A background image cannot be blurred apart from the element's text and children (no `filter()` in Chromium), and a filter on an element with descendants moves its absolutely positioned descendants and blurs its text. So only parts with no content of their own are blurred: an element with no element children, no text other than white space, no ::before or ::after box and no shadow root, that is not one of the elements that draw content outside their child nodes (form controls, canvas, embedded documents and media, meter, progress); a ::before or ::after whose `content` is the empty string. Thumbnails drawn as empty `div`s and photo overlays drawn as `::before { content: "" }` are of that kind. Other hidden parts above the limit show the broken-image icon, which keeps the page's background color under their text; a solid fill would cover it, and blurring the whole element would blur the text and move its positioned descendants.
 - Parts that get no icon today (inline boxes, html, body) stay hidden with no drawing in every style.
 - Solid draws the box in one opaque color over the hidden pixels; on background parts it covers the page's background color as well, like the icon covers it with translucent gray.
 - The icon box keeps its translucent gray, which reads light on light pages and dark on dark pages. `backgroundColor` stays stored but no style of the first release uses it: as an opaque box color it would make a light box on dark pages (16:1 against #121212 for the stored #eeeeee) and cover the dark fallback color under white hero text.
@@ -77,11 +77,12 @@ content.css stays the one stylesheet of the document (manifest) and of every roo
 - Background parts: the classification of task 3 writes `blur-self`, `blur-before` or `blur-after` in place of `icon-` for a part with no content of its own while the style is blur. The hiding rule (`background-size: 0 0`) leaves out parts carrying a `blur-` token, and the blur rule applies to exactly those parts: both rules hang on the same token, so a part either has its layers stopped or is blurred, never neither. Under solid, the `icon-` rule's border-image becomes `linear-gradient(var(--imageveil-solid, #808080), var(--imageveil-solid, #808080)) 0 fill / 0 / 0 stretch`.
 - Every rule adds only paint properties (`filter`, `clip-path`, `background`, `border-image`, `transition-property`), so hiding, releasing, changing style and previewing never change a size and ResizeObserver cannot loop. A filter also makes a containing block for positioned descendants; img, input[type=image] and video have none, and a blurred background part has none by its definition.
 - Changing style: the content script sets the attribute on the html element, and a custom property whose value changed, and rewrites the tokens of every classified background element from what it last read, in one synchronous run. The page sees one style recalculation with the end state; there is no frame in which a rule of neither style applies.
-- The custom properties live in the page's DOM. The MutationObserver, which already watches all attributes, sets them back in the next microtask when the page changes `data-imageveil-style` or rewrites the html element's style attribute, like the off attribute; `document.open()` gets them again with the off attribute.
+- The custom properties live in the page's DOM. The MutationObserver, which already watches all attributes, sets them back in the next microtask when the page changes `data-imageveil-style` or rewrites the html element's style attribute, like the off attribute; `document.open()` gets them again with the off attribute. A change to an inline style rescans the element's subtree only when the style holds a custom property, since only those inherit; the two values on html do not count, as no page rule reads them.
+- A part's content can come after it is blurred. Children added or removed, an attribute change on the element (a class giving it a ::before box) and a shadow root attached to it each have the element classified again before the next paint: the first two at the end of the MutationObserver callback, the root when the content script registers it, inside the page's `attachShadow` call.
 
 ## Preview
 
-A third attribute, `data-imageveil-preview`, marks the one element being previewed. Every hiding selector of the three styles, for the element and its ::before and ::after, leaves it out, so it shows as the page draws it; a rule gives it and its ::before and ::after `transition-property: none !important`, so it is shown and hidden again without a page transition sliding or fading it (the hiding rules already keep transitions off; without this rule the page's own transition would run on the way out of hiding).
+A third attribute, `data-imageveil-preview`, marks the one element being previewed with the empty value. Every hiding selector of the three styles, for the element and its ::before and ::after, leaves out that value, so it shows as the page draws it. A rule gives any element carrying the attribute, and its ::before and ::after, `transition-property: none !important`, so it is shown and hidden again without a page transition sliding or fading it: the page's own transition would otherwise run on the way out of hiding, and on the way back for parts that get no icon or blur token (inline boxes, parts not yet measured), whose only hiding rule sets `background-size` and leaves transitions to the page. When a preview ends the attribute stays with the value `end` through the next animation frame and the frame after it: the hiding rules apply again while transitions are still off, so none starts; then it is removed, which starts none either, since a transition starts only when the transitioned property changes.
 
 What is previewed: the topmost hidden element under the pointer, as `elementsFromPoint` orders them, skipping elements that show nothing hidden: an img or input[type=image] that is not released, a video, or an element with a background part of kind image that is not released. The element counts with its ::before and ::after. html and body are never previewed, since their backgrounds lie behind the whole page. When an element in the list hosts a registered shadow root, that root's own `elementsFromPoint` is searched first, which reaches into closed roots (the document only sees their host).
 
@@ -93,9 +94,9 @@ When:
 - Focus alone never starts a preview: a link focused when Alt+Tab is pressed would show its image.
 - Lost keyup: keyboard events go to the frame that has focus, so a preview starts only in that frame; when focus moves elsewhere, inside the page into a frame or out of the browser, the window gets `blur` (probe for an iframe) and the preview ends.
 
-The attribute is the content script's alone, like the release marker: a page change to it is set back in the MutationObserver callback, and a copy carried in by `cloneNode` or HTML text on an added element is removed (one `querySelector` per added element that has children, folded into the stylesheet check task 3 already runs there).
+The attribute is the content script's alone, like the release marker: a page change to it is set back in the MutationObserver callback, and a copy carried in by `cloneNode` or HTML text is removed, on an added element (one `querySelector` per added element that has children, folded into the stylesheet check task 3 already runs there) and in a shadow root when the content script registers it, since no mutation reports what a declarative or cloned root already holds.
 
-Listeners: capture-phase, passive, on window (`mousemove`, `keydown`, `keyup`, `blur`) and document (`mouseout`, `visibilitychange`), added at start in frames that hide. Without the key held, a mousemove costs one property read.
+Listeners: capture-phase, passive, on window (`mousemove`, `keydown`, `keyup`) and document (`mouseout`, `visibilitychange`), and on window `blur` in the target phase only, since in the capture phase the blur of every focused element in the page would pass too; added at start in frames that hide. Without the key held, a mousemove costs one property read.
 
 ## Content script
 
@@ -103,17 +104,17 @@ src/content/index.ts keeps the structure of tasks 2, 7 and 3. Changes:
 
 - Settings map to a view of mode, style (with blurPx and solidColor) and previewKey. `setMode` is unchanged; a new `setStyle` writes the html attribute and any changed custom property and rewrites background tokens; previewKey is held for the handlers. All three are applied in the watch callback, in one run.
 - `syncRoot` also keeps the style attribute and custom properties in place.
-- `classifyBg` records whether each part has content of its own; `bgTokens` takes the style.
+- `classifyBg` records whether each part has content of its own; `bgTokens` takes the style; an element is classified again before paint when it may have got content (above).
 - The preview handlers, the frame callback while previewing, the attribute guard in the MutationObserver.
 
-src/content/classify.ts gets the pure parts with unit tests: `styleFor(settings)`, `bgTokens(parts, mode, style)`, `pickPreview(candidates, isHidden)`, `isBare(childNodes)`, `modifierHeld(event, key)`.
+src/content/classify.ts gets the pure parts with unit tests: `styleFor(settings)`, `bgTokens(parts, mode, style)`, `pickPreview(candidates, descend, isHidden)`, `isBare(localName, childNodes)`, `hasCustomProperty(names, except)`, `modifierHeld(event, key)`. Whether an element is hidden (`previewable`: not html or body, not released, an unreleased image part) reads the content script's state and is checked by the preview scenarios.
 
 No manifest change, no main-world change, no new permission or resource.
 
 ## What the page can see
 
 - `data-imageveil-style` and the two custom properties in the html element's style attribute (`style.cssText`, `getComputedStyle(...).getPropertyValue`).
-- `data-imageveil-preview` on the previewed element while the key is held, and `blur-` tokens in `data-imageveil-bg`.
+- `data-imageveil-preview` on the previewed element while the key is held, and with the value `end` for two frames after, and `blur-` tokens in `data-imageveil-bg`.
 - The listeners are passive and call no `preventDefault`; the page receives every key and pointer event as before.
 
 ## Gaps
@@ -139,27 +140,31 @@ Styles:
 3. A change of style, blurPx and solidColor from the service worker reaches an open tab; the indicator logs no element shown during icon → blur → solid → icon.
 4. Shadow roots: img and a background part in an open and a closed root take each style.
 5. The page removing the style attribute, rewriting the html style attribute or overwriting a value has it set back before the next frame, keeping the page's own declarations.
-6. A blurred bare element given a text child computes unblurred with the icon in the page's MutationObserver callback that follows the change; emptied again, it is blurred again.
+6. A blurred bare element given a text child computes unblurred with the icon in the page's MutationObserver callback that follows the change; emptied again, it is blurred again; given a class that adds a ::before box, it computes unblurred with the icon in the callback that follows.
+7. Under blur, an element hosting an open or a closed root, a search input, a textarea, a canvas and an iframe, each with a large background, get the icon; a blurred bare element computes unblurred with the icon as soon as `attachShadow` returns.
 
 Preview (keys by Playwright's keyboard, pointer by its mouse):
 
-7. Alt held and the pointer moved over an image: that image only is shown (red pixels inside it, none in the neighbor); key released: hidden in the next frame.
-8. Pointer moved to the neighbor: the first is hidden, the neighbor shown; moved to empty space: nothing shown.
-9. Window blur by focusing an iframe, after which moves do not start a preview until focus returns; a dispatched `visibilitychange` (a headless tab never becomes hidden); a pointer move reported without the key, as after a keyup that went elsewhere: hidden.
-10. Keydown of the key with the pointer resting on an image shows nothing; a mousemove event dispatched by the page with `altKey: true` shows nothing.
-11. Another key pressed while previewing ends it.
-12. Overlaps: an image inside a link, an image over a background photo, a transparent overlay above an image: the image is previewed; the photo's element where no image covers it; a released icon above a hero: the hero; a video.
-13. Shadow roots: an image in an open and a closed root is previewed alone.
-14. Under blur, the previewed image computes unblurred with its own object-position and no transition, its neighbor stays blurred; a previewed background photo paints at its own size without the icon.
-15. ctrl and shift as previewKey; Alt then does nothing.
-16. A page forging or cloning `data-imageveil-preview` has it removed before the page's own MutationObserver sees it.
+8. Alt held and the pointer moved over an image: that image only is shown (red pixels inside it, none in the neighbor); key released: hidden in the next frame.
+9. Pointer moved to the neighbor: the first is hidden, the neighbor shown; moved to empty space, where html and body carry background images: nothing shown.
+10. Window blur by focusing an iframe, after which moves do not start a preview until focus returns; a dispatched `visibilitychange` (a headless tab never becomes hidden); a pointer move reported without the key, as after a keyup that went elsewhere: hidden.
+11. Keydown of the key with the pointer resting on an image shows nothing; a mousemove event dispatched by the page with `altKey: true` shows nothing.
+12. Another key pressed while previewing ends it.
+13. Overlaps: an image inside a link, an image over a background photo, a transparent overlay above an image: the image is previewed; the photo's element where no image covers it; a released icon above a hero: the hero; a video.
+14. Shadow roots: an image in an open and a closed root is previewed alone.
+15. Under blur, the previewed image computes unblurred with its own object-position and no transition, its neighbor stays blurred; a previewed background photo paints at its own size without the icon.
+16. ctrl and shift as previewKey; Alt then does nothing.
+17. A page forging or cloning `data-imageveil-preview`, or bringing it in inside a declarative root, has it removed before the page's own MutationObserver sees it.
+18. A dispatched `mouseout` with no related target ends the preview; a settings change from the service worker ends it.
+19. An inline box with a background photo and a page transition on `background-size`, previewed and released: it computes `background-size: 0px 0px` in each of the next four frames.
 
 ## Unit tests
 
 - `styleFor`: each style; values passed through.
 - `bgTokens`: under blur, `blur-` for bare image parts above the limit and `icon-` for others; under solid and brokenIcon unchanged from task 3; pending and off unchanged.
-- `isBare`: no children, white-space text, comments, an element child, non-white-space text.
-- `pickPreview`: first hidden candidate; skips released and plain elements; skips html and body; none.
+- `isBare`: no children, white-space text, comments, an element child, non-white-space text; form controls, drawings and embedded documents.
+- `hasCustomProperty`: only excepted names, another custom property, none.
+- `pickPreview`: first hidden candidate; descends into a host's root first; none.
 - `modifierHeld`: each key against each flag.
 - content.css fallbacks equal `DEFAULT_SETTINGS.blurPx` and `solidColor`.
 
@@ -186,7 +191,7 @@ Recorded in docs/decisions.md:
 - D-036 | Solid: pixels moved out as for the icon, then solidColor (default #808080): background on replaced elements, border-image on parts
 - D-037 | The icon box stays translucent gray; no first-release style uses backgroundColor; blurPx range and previewKey choices are unchanged
 - D-038 | Preview shows the topmost hidden element at the pointer (video, backgrounds too, not html/body) on a trusted move with the key held
-- D-039 | Preview ends on keyup, other key, move without key, pointer change or exit, blur, visibilitychange; starts only in the keyboard frame
+- D-039 | Preview ends on every way out of key, pointer, focus, visibility or settings listed in the design; starts only in the keyboard frame
 
 ## Files
 

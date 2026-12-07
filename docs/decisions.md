@@ -38,4 +38,4 @@ D-035 | 2026-12-07 | active | Blur: border-box-clipped filter on img, input[type
 D-036 | 2026-12-07 | active | Solid: pixels moved out as for the icon, then solidColor (default #808080): background on replaced elements, border-image on parts | docs/design/veil-styles-preview.md
 D-037 | 2026-12-07 | active | The icon box stays translucent gray; no first-release style uses backgroundColor; blurPx range and previewKey choices are unchanged | docs/design/veil-styles-preview.md
 D-038 | 2026-12-07 | active | Preview shows the topmost hidden element at the pointer (video, backgrounds too, not html/body) on a trusted move with the key held | docs/design/veil-styles-preview.md
-D-039 | 2026-12-07 | active | Preview ends on keyup, other key, move without key, pointer change or exit, blur, visibilitychange; starts only in the keyboard frame | docs/design/veil-styles-preview.md
+D-039 | 2026-12-07 | active | Preview ends on every way out of key, pointer, focus, visibility or settings listed in the design; starts only in the keyboard frame | docs/design/veil-styles-preview.md

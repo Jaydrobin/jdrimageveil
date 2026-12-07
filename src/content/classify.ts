@@ -174,13 +174,23 @@ export interface ChildLike {
   readonly nodeValue: string | null;
 }
 
+// These draw content of their own that is not in their child nodes: a value, a drawing or a document.
+const OWN_CONTENT = new Set(["audio", "canvas", "embed", "fencedframe", "frame", "iframe", "img", "input", "meter", "object", "progress", "select", "textarea", "video"]);
+
 // Element children or text other than white space are content a filter would blur with the background.
-export function isBare(nodes: Iterable<ChildLike>): boolean {
+export function isBare(localName: string, nodes: Iterable<ChildLike>): boolean {
+  if (OWN_CONTENT.has(localName)) return false;
   for (const node of nodes) {
     if (node.nodeType === 1) return false;
     if ((node.nodeType === 3 || node.nodeType === 4) && /\S/.test(node.nodeValue ?? "")) return false;
   }
   return true;
+}
+
+// A custom property inherits, so a change to one in an inline style can restyle every descendant.
+export function hasCustomProperty(names: Iterable<string>, except: ReadonlySet<string>): boolean {
+  for (const name of names) if (name.startsWith("--") && !except.has(name)) return true;
+  return false;
 }
 
 // Whether a part with an image background is still hidden; only those make the element worth previewing.

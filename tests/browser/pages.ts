@@ -17,7 +17,7 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, blur: 20, chec
   };
   const mediaHidden = (t, cs) => (cs.objectPosition === HIDDEN || blurred(cs)) && !t.hasAttribute("data-imageveil-shown");
   // The previewed element is shown on purpose; the preview scenarios check it on their own.
-  const previewed = (t) => t.hasAttribute("data-imageveil-preview");
+  const previewed = (t) => t.getAttribute("data-imageveil-preview") === "";
   const probe = document.createElement("img");
   probe.width = 10; probe.height = 10;
   document.documentElement.appendChild(probe);
@@ -363,7 +363,8 @@ const STYLE_CSS = `.thumb, .card, .hero { display: inline-block; vertical-align:
 .thumb { width: 200px; height: 150px; background: url(/img?w=200&h=150); }
 .card { position: relative; width: 240px; height: 150px; }
 .card::before { content: ""; position: absolute; inset: 0; background: url(/img?w=240&h=150); }
-.hero { width: 300px; height: 150px; background: #112233 url(/img?w=300&h=150); color: #fff; }`;
+.hero { width: 300px; height: 150px; background: #112233 url(/img?w=300&h=150); color: #fff; }
+.boxed::before { content: ""; position: absolute; }`;
 
 // Keeps its ElementInternals, so the page and the indicator can reach a closed declarative root.
 const DSD = `<script>customElements.define("x-dsd", class extends HTMLElement { constructor() { super(); this._internals = this.attachInternals(); } });</script>`;

@@ -40,11 +40,11 @@ function frames(page: Page): Promise<void> {
   return page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
 
-// Every element carrying the preview attribute, in the document and in watched roots.
+// Every element shown as the preview, in the document and in watched roots.
 async function previewed(page: Page): Promise<string[]> {
   return page.evaluate((attr) => {
     const iv = (window as unknown as { __iv: { roots: ShadowRoot[] } }).__iv;
-    return [document, ...iv.roots].flatMap((scope) => [...scope.querySelectorAll(`[${attr}]`)].map((element) => element.id));
+    return [document, ...iv.roots].flatMap((scope) => [...scope.querySelectorAll(`[${attr}=""]`)].map((element) => element.id));
   }, PREVIEW);
 }
 
@@ -88,6 +88,11 @@ describe("preview", () => {
 
   it("follows the pointer to a neighbor and ends over empty space", async () => {
     const page = await openPreview();
+    // html and body hold the page's own background, behind everything: never previewed.
+    await page.evaluate(() => {
+      document.documentElement.style.background = "url(/img?w=300&h=200)";
+      document.body.style.background = "url(/img?w=300&h=150)";
+    });
     await page.keyboard.down("Alt");
     await moveTo(page, "a");
     await waitPreviewed(page, ["a"]);
@@ -123,6 +128,52 @@ describe("preview", () => {
     await session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers: 0 });
     await waitPreviewed(page, []);
     await page.keyboard.up("Alt");
+  });
+
+  it("ends when the pointer leaves the window and when the settings change", async () => {
+    const page = await openPreview();
+    await page.keyboard.down("Alt");
+    await moveTo(page, "a");
+    await waitPreviewed(page, ["a"]);
+    // Ending events are taken from any source.
+    await page.evaluate(() => document.getElementById("a")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: null })));
+    await waitPreviewed(page, []);
+    await moveTo(page, "b");
+    await waitPreviewed(page, ["b"]);
+    await browser.writeSettings({ style: "solid" });
+    await waitPreviewed(page, []);
+    await page.keyboard.up("Alt");
+    expect((await indicator(page)).violations).toEqual([]);
+  });
+
+  it("hides an ended preview at once, whatever transition the page sets", async () => {
+    const page = await openPreview();
+    // An inline box gets no icon or blur token: only the rule that stops its layers hides it again.
+    await page.evaluate(() =>
+      document.body.insertAdjacentHTML("beforeend", `<p><span id="inline" style="background: url(/img?w=300&h=200) 0 0 / 300px 200px; transition: background-size 2s linear; padding: 40px 120px;">Inline</span></p>`),
+    );
+    await frames(page);
+    await frames(page);
+    await page.keyboard.down("Alt");
+    await moveTo(page, "inline", 60, 20);
+    await waitPreviewed(page, ["inline"]);
+    await frames(page);
+    await page.keyboard.up("Alt");
+    const sizes = await page.evaluate(
+      () =>
+        new Promise<string[]>((done) => {
+          const inline = document.getElementById("inline")!;
+          const seen: string[] = [];
+          const step = () => {
+            seen.push(getComputedStyle(inline).backgroundSize);
+            if (seen.length < 4) requestAnimationFrame(step);
+            else done(seen);
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+    expect(sizes).toEqual(["0px 0px", "0px 0px", "0px 0px", "0px 0px"]);
+    expect(await previewed(page)).toEqual([]);
   });
 
   it("shows nothing for the key alone, for page-dispatched moves, and ends on another key", async () => {
@@ -240,6 +291,17 @@ describe("preview", () => {
       PREVIEW,
     );
     expect(copied).toBe(false);
+    // Elements already inside a root when it is found are reported by no mutation.
+    const declarative = await page.evaluate(
+      (attr) =>
+        new Promise<boolean>((done) => {
+          const holder = document.body.appendChild(document.createElement("div"));
+          new MutationObserver(() => done(holder.firstElementChild!.shadowRoot!.getElementById("dsd")!.hasAttribute(attr))).observe(holder, { childList: true });
+          holder.setHTMLUnsafe(`<div><template shadowrootmode="open"><img id="dsd" ${attr} src="/img?w=200&h=150"></template></div>`);
+        }),
+      PREVIEW,
+    );
+    expect(declarative).toBe(false);
     expect(await previewed(page)).toEqual(["linked"]);
     await page.keyboard.up("Alt");
     await waitPreviewed(page, []);
