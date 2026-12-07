@@ -1,0 +1,99 @@
+import type { ChangeEventLike, LockManagerLike, StorageAreaLike, StorageChanges } from "../../src/storage/store";
+
+type ChangeListener = (changes: StorageChanges, areaName: string) => void;
+
+// Chrome stores values as JSON, so a stored object never shares identity with the caller's.
+function copy<T>(value: T): T {
+  return value === undefined ? value : JSON.parse(JSON.stringify(value));
+}
+
+// In-memory chrome.storage.local: each set() applies all its keys at once, then fires one
+// onChanged event with oldValue and newValue per key.
+export class FakeStorageArea implements StorageAreaLike {
+  readonly onChanged: ChangeEventLike & { listenerCount(): number };
+  private readonly data = new Map<string, unknown>();
+  private readonly listeners = new Set<ChangeListener>();
+  private readonly pendingGets: (() => void)[] = [];
+  private holdGets = false;
+  setCalls = 0;
+  failNextSet: Error | undefined;
+
+  constructor(readonly areaName = "local") {
+    const listeners = this.listeners;
+    this.onChanged = {
+      addListener: (listener) => listeners.add(listener),
+      removeListener: (listener) => listeners.delete(listener),
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  async get(key: string): Promise<Record<string, unknown>> {
+    if (this.holdGets) await new Promise<void>((resolve) => this.pendingGets.push(resolve));
+    return this.data.has(key) ? { [key]: copy(this.data.get(key)) } : {};
+  }
+
+  async set(items: Record<string, unknown>): Promise<void> {
+    this.setCalls++;
+    if (this.failNextSet) {
+      const error = this.failNextSet;
+      this.failNextSet = undefined;
+      throw error;
+    }
+    const changes: StorageChanges = {};
+    for (const [key, value] of Object.entries(items)) {
+      changes[key] = { oldValue: copy(this.data.get(key)), newValue: copy(value) };
+      this.data.set(key, copy(value));
+    }
+    this.emit(changes);
+  }
+
+  // Test helpers below bypass the API: they stand for data left by earlier versions or other tools.
+  seed(key: string, value: unknown): void {
+    this.data.set(key, copy(value));
+  }
+
+  peek(key: string): unknown {
+    return copy(this.data.get(key));
+  }
+
+  remove(key: string): void {
+    const oldValue = this.data.get(key);
+    this.data.delete(key);
+    this.emit({ [key]: { oldValue: copy(oldValue) } });
+  }
+
+  emit(changes: StorageChanges, areaName = this.areaName): void {
+    for (const listener of [...this.listeners]) listener(changes, areaName);
+  }
+
+  // Holds every get() until releaseGets(), to order a read after a change event.
+  pauseGets(): void {
+    this.holdGets = true;
+  }
+
+  releaseGets(): void {
+    this.holdGets = false;
+    for (const resolve of this.pendingGets.splice(0)) resolve();
+  }
+}
+
+// The fakes settle only through promises, never timers, so one macrotask turn means every
+// pending get, set, event and callback has run.
+export function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0)); // fixed-wait: no completion marker exists for "nothing was delivered"
+}
+
+// Exclusive locks in one process, granted in request order, as navigator.locks does per name.
+export class FakeLockManager implements LockManagerLike {
+  private readonly tails = new Map<string, Promise<unknown>>();
+
+  request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(name) ?? Promise.resolve();
+    const result = previous.then(callback, callback);
+    this.tails.set(
+      name,
+      result.catch(() => undefined),
+    );
+    return result;
+  }
+}

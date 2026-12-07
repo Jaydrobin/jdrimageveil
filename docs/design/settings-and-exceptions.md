@@ -93,8 +93,8 @@ Because the page URL and the stored entries are both normalized by the same brow
 ## The gate
 
 ```ts
-createStore(deps): Store          // deps: storage area, onChanged event, lock manager, whether this is an extension context
-defaultStore(): Store             // binds chrome.storage.local, chrome.storage.onChanged and navigator.locks
+createStore(deps): Store          // deps: storage area and its name, onChanged event, lock manager (absent outside extension contexts)
+defaultStore(): Store             // binds chrome.storage.local, chrome.storage.onChanged, and navigator.locks when the page scheme is chrome-extension:
 
 interface Store {
   read(): Promise<Snapshot>;
@@ -125,7 +125,7 @@ Defaults keep hiding on and the exception list empty, the safe direction under D
 
 Writing:
 
-- Only extension contexts write (popup, options page, service worker). A call from any other context (a content script runs with the page's origin) fails with `not-extension-context`.
+- Only extension contexts write (popup, options page, service worker). A call from any other context (a content script runs with the page's origin) has no lock manager and fails with `not-extension-context`.
 - Every write runs inside the Web Lock `imageVeil.storage`, held across get, change and set, so writes from the popup, the options page, two windows and the service worker run one after another and never lose each other's changes. Content scripts only read, so the page-origin scope of their locks does not matter.
 - Inside the lock the gate reads the stored value, applies the operation to the latest data, validates the result, writes it with revision +1, and returns the new snapshot.
 - `updateSettings`, `addException` and `removeException` apply to the latest data, so a stale screen cannot overwrite a field it did not change. `addException` of an entry already present and `removeException` of an absent entry write nothing.
