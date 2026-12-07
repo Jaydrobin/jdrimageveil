@@ -79,6 +79,13 @@ const PAGES: Record<string, PageBuilder> = {
         : "",
       `<div id="box">${img("g", 32, 32, 'style="width:32px;height:32px"')}</div>`,
     ),
+  // object-view-box changes an image's intrinsic size; hiding must not touch it, or the size rule
+  // would release the element at one size and see it at another.
+  viewbox: () =>
+    page(
+      `<style>#vb { object-view-box: xywh(0 0 80px 80px); }</style>`,
+      `<p><img id="vb" src="/img?w=40&h=40"></p>`,
+    ),
   frames: (_q, port) =>
     page(
       "",

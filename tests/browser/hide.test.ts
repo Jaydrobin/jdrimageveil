@@ -116,6 +116,24 @@ describe("hide first", () => {
     expect((await indicator(page)).violations).toEqual([]);
   });
 
+  it("keeps an element's size the same hidden and released, so it settles in one state", async () => {
+    const page = await openPage("/page/viewbox");
+    await settle(page);
+    const hiddenSize = await page.evaluate(() => {
+      const element = document.getElementById("vb")!;
+      return `${element.clientWidth}x${element.clientHeight}`;
+    });
+    expect(await isHidden(page, "#vb")).toBe(true);
+    expect(await redPixels(browser, page, [await boxOf(page, "#vb")])).toEqual([0]);
+    await browser.writeSettings({ enabled: false });
+    await waitOff(page, true);
+    const shownSize = await page.evaluate(() => {
+      const element = document.getElementById("vb")!;
+      return `${element.clientWidth}x${element.clientHeight}`;
+    });
+    expect(hiddenSize).toBe(shownSize);
+  });
+
   it("shows every image when hiding is globally off and hides them when it is on again", async () => {
     const page = await openPage("/page/kinds");
     await waitShown(page, "icon", true);

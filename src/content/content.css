@@ -8,7 +8,6 @@
   html:not([data-imageveil-off]) video {
     object-fit: none !important;
     object-position: -100000px -100000px !important;
-    object-view-box: none !important;
     overflow: clip !important;
     /* A page transition would otherwise slide a growing image out over time instead of hiding it at once. */
     transition-property: none !important;

@@ -60,7 +60,6 @@ One stylesheet, src/content/content.css, declared in the manifest at document_st
   html:not([data-imageveil-off]) video {
     object-fit: none !important;
     object-position: -100000px -100000px !important;
-    object-view-box: none !important;
     overflow: clip !important;
     transition-property: none !important;
     background: rgb(128 128 128 / 0.16) url("data:image/svg+xml,…") center / min(32px, 100%) min(32px, 100%) no-repeat !important;
@@ -68,7 +67,7 @@ One stylesheet, src/content/content.css, declared in the manifest at document_st
 }
 ```
 
-- The image pixels move out of the element's box and are clipped; the element keeps its layout size, its place in links and buttons, and its click target, and the icon paints as its background. The rule touches only paint properties, so hiding and releasing never change layout; this keeps ResizeObserver from looping and must hold for every later change to the rule.
+- The image pixels move out of the element's box and are clipped; the element keeps its layout size, its place in links and buttons, and its click target, and the icon paints as its background. The rule touches only properties that leave the box size alone (object-view-box, for one, changes an image's intrinsic size and is left to the page), so hiding and releasing never change layout; this keeps ResizeObserver from looping and must hold for every later change to the rule.
 - The rule lives in the cascade layer `imageveil`, the first layer of every page because the stylesheet is injected before any page style, so page `!important` rules, layered or not, cannot override it. Only an inline `style="… !important"` on the element itself can (see "Gaps").
 - `transition-property: none` keeps a page transition such as `img { transition: all 1s }` from sliding a growing image out of the box over time instead of hiding it at once.
 - The broken-image icon is an own drawing: a picture frame torn in two, a sun and hills, stroked in `#8c8c8c`, on a translucent neutral gray. Translucent gray reads as a light box on light pages and a dark box on dark pages, so it draws no attention on either. The icon is at most 32 px square and shrinks with boxes smaller than that, keeping its aspect ratio.
@@ -146,6 +145,7 @@ Scenarios:
 6. Live settings in an open tab: `iconExemption` off hides icons; `iconMaxPx` 48 → 16 hides a 24 px icon, → 64 releases a 60 px image.
 7. Damaged stored value: defaults apply (hidden, icons released).
 8. An img created by the first head script computes as hidden and unreleased; marker tampering by the page is undone before paint; `document.open()` keeps hiding and the off state.
+9. An img whose intrinsic size the page sets with object-view-box has the same size hidden and shown, and stays hidden.
 
 Read failure cannot be produced in a real browser without test hooks in the app, so "nothing delivered stays hidden" is covered by the gate's unit test (task 1) and by the pending mode unit test here.
 
@@ -162,7 +162,7 @@ Completion criteria and why this scope:
 - Fast tests, `npm run typecheck`, `python3 tools/check_code.py`, `npm run build`.
 - The slow scenarios above: they are the only place the hiding path can be checked, since it depends on CSS cascade and rendering order; each axis is there because behavior branches on it: element kind, size against the limit, settings mode, frame origin, light and dark (the translucent icon box is the only theme-dependent part).
 - Screens: screenshots of the light and dark synthetic pages, looked at once.
-- Performance, criteria fixed before measuring: a synthetic page with 3000 img (1000 at 24 px, 2000 at 200x150) and 20 videos. Actions in one run, each five times: load the page; append 1000 img in one batch; and, new version only, change iconMaxPx from the service worker. Measure the baseline (main's dist/, no content script) and this branch once each with the same browser and order, longtask and long-animation-frame observers injected by the script (tools/repro/perf-hide.mjs). Pass: longest task at most 100 ms or not longer than baseline, and no more tasks over 50 ms than baseline; the settings change passes with a longest task at most 100 ms.
+- Performance, criteria fixed before measuring: a synthetic page with 3000 img (1000 at 24 px, 2000 at 200x150) and 20 videos, sharing three cached image URLs, since what grows is the number of elements and thousands of distinct requests stall this container's loader. Actions in one run, each five times: load the page; append 1000 img in one batch; and, new version only, change iconMaxPx from the service worker. Measure the baseline (main's dist/, no content script) and this branch once each with the same browser and order, longtask and long-animation-frame observers injected by the script (tools/repro/perf-hide.mjs). Pass: longest task at most 100 ms or not longer than baseline, and no more tasks over 50 ms than baseline; the settings change passes with a longest task at most 100 ms.
 - Rollback: main has no content script, so going back removes all hiding; this task writes no storage.
 - Not checked here: real sites, slow networks, the install warning text and the icon's look on a real display (user's check in desktop Chrome).
 - Expected checking time: about 90 minutes (slow tests 45, performance 30, review 15).
