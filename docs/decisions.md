@@ -18,11 +18,11 @@ D-015 | 2026-12-07 | active | Key imageVeil in storage.local holds settings, exc
 D-016 | 2026-12-07 | active | Only src/storage/ touches chrome.storage; writes run under one Web Lock from extension contexts only; tools/check_code.py checks | PR #3
 D-017 | 2026-12-07 | active | Exception entries: exact hosts or *.domain wildcards; one click adds the exact host; ports ignored; only http(s) pages match | PR #3
 D-018 | 2026-12-07 | active | Damaged or newer-schema data runs on defaults, not overwritten on read; writes refused while the stored schema is newer | PR #3
-D-019 | 2026-12-07 | active | Content script runs in all frames; a frame hides only if all its ancestors are same-origin with it; exception sites are judged by the top URL | docs/design/hide-first.md
-D-020 | 2026-12-07 | active | Task 2 hides img (picture too), input[type=image], video; inline svg is complex svg as a whole; object, embed, CSS content images stay shown | docs/design/hide-first.md
-D-021 | 2026-12-07 | active | Released only when the rendered content box is above 0 and at most iconMaxPx in both width and height; video is always hidden; no logo rule | docs/design/hide-first.md
-D-022 | 2026-12-07 | active | Hiding is one manifest stylesheet in the first cascade layer that moves pixels out with object-position and paints the icon as background | docs/design/hide-first.md
-D-023 | 2026-12-07 | active | The broken-image icon is a data: URL in the stylesheet; no web_accessible_resources, so strict-CSP pages show the box without the icon | docs/design/hide-first.md
-D-024 | 2026-12-07 | active | Content scripts match <all_urls> with no host_permissions; storage is the only API permission | docs/design/hide-first.md
-D-025 | 2026-12-07 | active | Slow tests: Playwright (playwright, exact-pinned dev dependency) under Vitest with a separate config, loading dist/ into Playwright's Chromium | docs/design/hide-first.md
-D-026 | 2026-12-07 | active | Media inside shadow roots is hidden by roadmap task 7, not by task 2 | docs/design/hide-first.md
+D-019 | 2026-12-07 | active | Content script runs in all frames; a frame hides only if all its ancestors are same-origin with it; exception sites are judged by the top URL | PR #4
+D-020 | 2026-12-07 | active | Task 2 hides img (picture too), input[type=image], video; inline svg is complex svg as a whole; object, embed, CSS content images stay shown | PR #4
+D-021 | 2026-12-07 | active | Released only when the rendered content box is above 0 and at most iconMaxPx in both width and height; video is always hidden; no logo rule | PR #4
+D-022 | 2026-12-07 | active | Hiding is one manifest stylesheet in the first cascade layer that moves pixels out with object-position and paints the icon as background | PR #4
+D-023 | 2026-12-07 | active | The broken-image icon is a data: URL in the stylesheet; no web_accessible_resources, so strict-CSP pages show the box without the icon | PR #4
+D-024 | 2026-12-07 | active | Content scripts match <all_urls> with no host_permissions; storage is the only API permission | PR #4
+D-025 | 2026-12-07 | active | Slow tests: Playwright (playwright, exact-pinned dev dependency) under Vitest with a separate config, loading dist/ into Playwright's Chromium | PR #4
+D-026 | 2026-12-07 | active | Media inside shadow roots is hidden by roadmap task 7, not by task 2 | PR #4
