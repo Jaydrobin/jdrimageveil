@@ -13,3 +13,4 @@ D-010 | 2026-12-07 | active | Hiding happens only when the page is displayed; im
 D-011 | 2026-12-07 | active | What to hide is decided only by element type and size rules; no content analysis and no models | PR #2
 D-012 | 2026-12-07 | active | First release is installed unpacked on desktop Chrome by hand; no Chrome Web Store listing and no support for other browsers | PR #2
 D-013 | 2026-12-07 | active | Settings move between PCs only through a JSON file the user exports and imports; no automatic sync, server or account | PR #2
+D-014 | 2026-12-07 | active | docs/roadmap.md joins the second tier of authority in AGENTS.md principle 1; product goal, first-release scope and task order change only with user approval | PR #2
