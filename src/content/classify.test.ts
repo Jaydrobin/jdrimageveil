@@ -131,8 +131,13 @@ describe("sheetFirst", () => {
     expect(sheetFirst([], "s")).toEqual(["s"]);
   });
 
-  it("leaves a list holding the sheet anywhere alone", () => {
+  it("leaves a list that starts with the sheet alone", () => {
     expect(sheetFirst(["s", "a"], "s")).toBeNull();
-    expect(sheetFirst(["a", "s"], "s")).toBeNull();
+    expect(sheetFirst(["s"], "s")).toBeNull();
+  });
+
+  it("moves the sheet first when the page put its own sheets before it, keeping their order", () => {
+    expect(sheetFirst(["a", "s"], "s")).toEqual(["s", "a"]);
+    expect(sheetFirst(["a", "b", "s", "c"], "s")).toEqual(["s", "a", "b", "c"]);
   });
 });

@@ -48,10 +48,14 @@ describe("Registry", () => {
   });
 
   it("raises the pruning point with the number of live values", () => {
-    const { registry } = collectable();
-    for (const item of items(64)) registry.add(item);
+    const { dropped, registry } = collectable();
+    const first = items(64);
+    for (const item of first) registry.add(item);
     // 64 reached 2 * 32 and pruned with 64 live; the next prune waits for 128.
+    for (const item of first) dropped.add(item);
     for (const item of items(63, 100)) registry.add(item);
     expect(registry.size).toBe(127);
+    registry.add({ id: 999 });
+    expect(registry.size).toBe(64);
   });
 });

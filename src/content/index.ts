@@ -47,9 +47,12 @@ function observing(): boolean {
 // their device-pixel box, which zoom changes, so a later zoom change is reported too.
 // It also watches the elements the parser has open while the document loads (parserOpen below).
 const resizeObserver = new ResizeObserver((entries) => {
+  let probed = false;
   for (const entry of entries) {
     if (parserProbes.has(entry.target)) {
-      registerHost(entry.target);
+      // An inline host never reports its own size; one of the open blocks around it does.
+      if (!probed) for (const element of parserOpen) registerHost(element);
+      probed = true;
       continue;
     }
     if (mode.kind !== "on") continue;
@@ -109,11 +112,27 @@ function checkHost(element: Element): void {
 
 // The parser attaches a declarative root when it reaches <template shadowrootmode>, and nothing
 // reports it. When it stops inside a host before the template, the host is among the elements it
-// still has open: the last node it added and that node's ancestors. While the document loads, those
-// are asked again at the parser's next batch and watched by the ResizeObserver meanwhile, since a
-// root that gets content changes its host's size and the callback runs before that frame paints.
+// still has open: the last node added to the document and that node's ancestors. While the document
+// loads, those are asked again at the next callback and watched by the ResizeObserver meanwhile,
+// since a root that gets content changes the size of the open blocks around it and the callback
+// runs before that frame paints. A node a script adds during the pause can come before the parser's
+// position or in a root, so an open element is let go only once a node is added after it and outside
+// it; one let go too early is asked again when parsing ends.
 let parserOpen: Element[] = [];
 const parserProbes = new WeakSet<Element>();
+const parserPassed = new Set<Element>();
+
+function nextOpen(last: Node): Element[] {
+  const next = openChain(last);
+  for (const element of parserOpen) {
+    if (next.includes(element)) continue;
+    const position = element.compareDocumentPosition(last);
+    const passed = (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 && (position & Node.DOCUMENT_POSITION_CONTAINED_BY) === 0;
+    if (!element.isConnected || passed) parserPassed.add(element);
+    else next.push(element);
+  }
+  return next;
+}
 
 function openChain(node: Node): Element[] {
   const chain: Element[] = [];
@@ -163,10 +182,11 @@ const mutationObserver = new MutationObserver((records) => {
   for (const record of records) {
     if (record.type === "childList") {
       if (record.target === document) syncRoot();
+      const inDocument = record.target.getRootNode() === document;
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
         if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
-        last = node;
+        if (inDocument) last = node;
       }
     } else if (record.attributeName === OFF_ATTR) {
       if (record.target === document.documentElement) syncRoot();
@@ -174,12 +194,14 @@ const mutationObserver = new MutationObserver((records) => {
       syncMarker(record.target as Element);
     }
   }
-  if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? openChain(last) : []);
+  if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
 });
 mutationObserver.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN, OFF_ATTR] });
 if (tracking) {
   document.addEventListener("readystatechange", () => {
     for (const element of parserOpen) registerHost(element);
+    for (const element of parserPassed) registerHost(element);
+    parserPassed.clear();
     setParserOpen([]);
   });
 }

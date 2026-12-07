@@ -85,9 +85,13 @@ describe("shadow roots", () => {
     expect((await indicator(page)).violations).toEqual([]);
   });
 
-  it("hides a declarative root the parser reaches after pausing inside its host, before it paints", async () => {
+  it.each([
+    ["block host", ""],
+    ["inline host", "?inline"],
+    ["page change during the pause", "?mutate"],
+  ])("hides a declarative root the parser reaches after pausing inside its host, before it paints (%s)", async (_name, query) => {
     const page = await browser.newPage();
-    await page.goto(server.url("localhost", "/stream/split-declarative"));
+    await page.goto(server.url("localhost", `/stream/split-declarative${query}`));
     await waitImagesCompleteDeep(page);
     expect(await isHiddenDeep(page, "split-img")).toBe(true);
     expect(await redPixels(browser, page, [VIEWPORT])).toEqual([0]);
@@ -216,6 +220,7 @@ describe("shadow roots", () => {
 
     await waitOff(cross, true);
     await expectHidden(cross, KINDS, false);
+    expect(await cross.evaluate(() => Element.prototype.attachShadow.toString().includes("[native code]"))).toBe(true);
     expect(await cross.evaluate(() => document.getElementById("open-host")!.shadowRoot!.adoptedStyleSheets.length)).toBe(0);
   });
 });

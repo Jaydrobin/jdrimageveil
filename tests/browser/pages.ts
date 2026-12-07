@@ -236,13 +236,17 @@ export interface Response {
 // reach the parser on its own.
 const PAD = " ".repeat(4096);
 
-function splitDeclarative(): string[] {
-  const watch = (id: string) => `<script>__iv.watch(document.getElementById("${id}").shadowRoot)</script>`;
+// inline: the host is an undefined custom element, display: inline, whose own box a ResizeObserver
+// never reports. mutate: a timer inserts a node into head during the pause, as late page scripts do.
+function splitDeclarative(query: URLSearchParams): string[] {
+  const tag = query.has("inline") ? "x-split" : "div";
+  const watch = `<script>__iv.watch(document.getElementById("split-host").shadowRoot)</script>`;
+  const mutate = query.has("mutate") ? `<script>setTimeout(() => document.head.append(document.createElement("meta")), 150); /* fixed-wait: lands inside the server's pause */</script>` : "";
   const [head, tail] = page("", "@@").split("@@") as [string, string];
   return [
-    `${head}<p>start</p>${PAD}<div id="split-host">`,
-    `<template shadowrootmode="open"><img id="split-img" src="/img?w=200&h=150">${watch("split-host")}${PAD}`,
-    `</template></div><p>end</p>${tail}`,
+    `${head}<p>start</p>${mutate}${PAD}<${tag} id="split-host">`,
+    `<template shadowrootmode="open"><img id="split-img" src="/img?w=200&h=150">${watch}${PAD}`,
+    `</template></${tag}><p>end</p>${tail}`,
   ];
 }
 
@@ -257,7 +261,7 @@ export function respond(pathname: string, query: URLSearchParams, port: number):
       body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/></svg>`,
     };
   }
-  if (pathname === "/stream/split-declarative") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitDeclarative() };
+  if (pathname === "/stream/split-declarative") return { status: 200, type: "text/html; charset=utf-8", body: "", parts: splitDeclarative(query) };
   const builder = pathname.startsWith("/page/") ? PAGES[pathname.slice("/page/".length)] : undefined;
   if (builder === undefined) return { status: 404, type: "text/plain", body: "" };
   return { status: 200, type: "text/html; charset=utf-8", body: builder(query, port) };

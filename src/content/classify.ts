@@ -49,8 +49,8 @@ export function canHostShadow(localName: string): boolean {
   return localName.includes("-") || BUILTIN_HOSTS.has(localName);
 }
 
-// The list to assign so that sheet comes first, or null when sheet is already in it: moving it
-// would reorder the page's own sheets for nothing.
+// The list to assign so that sheet comes first, or null when it already does. Inside a root, layers
+// declared in earlier adopted sheets win for !important rules (D-029).
 export function sheetFirst<T>(list: readonly T[], sheet: T): T[] | null {
-  return list.includes(sheet) ? null : [sheet, ...list];
+  return list[0] === sheet ? null : [sheet, ...list.filter((item) => item !== sheet)];
 }

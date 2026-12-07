@@ -8,14 +8,16 @@ import { hidingTopUrl } from "./classify";
 if (hidingTopUrl(window) !== null) install();
 
 function install(): void {
-  // Read once, so later page changes to these prototypes cannot cut the channel.
+  // Read once, so later page changes to these prototypes cannot cut the channel. The root check
+  // compares prototypes rather than using instanceof, which a page can redefine.
   const dispatch = EventTarget.prototype.dispatchEvent;
   const listen = EventTarget.prototype.addEventListener;
   const rootNode = Node.prototype.getRootNode;
   const hostOf = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, "host")!.get!;
   const Mouse = MouseEvent;
   const Plain = Event;
-  const Root = ShadowRoot;
+  const rootPrototype = ShadowRoot.prototype;
+  const prototypeOf = Object.getPrototypeOf;
   let channel: EventTarget | null = null;
 
   // The handshake happens before page scripts run. The isolated script offers a detached node as
@@ -40,7 +42,7 @@ function install(): void {
   const notify = (host: Element): void => {
     if (channel === null) return;
     const where = rootNode.call(host);
-    dispatch.call(where instanceof Root ? where : channel, new Mouse(ROOT_EVENT, { relatedTarget: host }));
+    dispatch.call(prototypeOf(where) === rootPrototype ? where : channel, new Mouse(ROOT_EVENT, { relatedTarget: host }));
   };
 
   const attach = Element.prototype.attachShadow;
