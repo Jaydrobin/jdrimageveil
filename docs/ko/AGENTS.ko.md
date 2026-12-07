@@ -121,12 +121,13 @@
 결함이 숨기 쉬운 자리와 그 이유.
 
 - src/manifest.json의 permissions, host_permissions, content_scripts, content_security_policy, web_accessible_resources: 사용자가 설치할 때 받아들이는 보안 약속이며, 넓어진 권한이나 노출된 자원은 diff에서 놓치기 쉽다.
-- 저장 코드와 내보내기·가져오기 파일 형식(src/storage/ 아래 예정): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
+- 저장 코드(src/storage/)와 내보내기·가져오기 파일 형식(src/storage/ 아래 예정): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
 - 콘텐츠 스크립트의 페이지 가림 경로(src/content/ 아래 예정). document_start에 넣는 CSS와 작은 아이콘 제외·Alt+호버 미리보기 로직을 포함한다: 결함이 이미지의 순간 노출로 나타나고, 타이밍과 페이지 구조에 따라 달라지며, 단위 시험을 쉽게 통과한다.
-- 예외 사이트 도메인 일치 판정: 잘못 일치하면 사용자가 고르지 않은 사이트에서 가림이 꺼진다.
+- 예외 사이트 도메인 일치 판정(src/storage/exceptions.ts): 잘못 일치하면 사용자가 고르지 않은 사이트에서 가림이 꺼진다.
 
 ## 12. 저장소 고유의 불변 규칙
 
 - 확장 프로그램은 네트워크 요청을 보내지 않고 원격 코드를 불러오지 않는다. 쓰는 것은 모두 패키지에 담는다(D-007). tools/check_code.py가 src/에서 네트워크 API와 원격 주소를 찾는다.
 - 설정과 예외 목록은 chrome.storage.local에만 두고 chrome.storage.sync나 기기 밖 어디로도 보내지 않는다(D-003). tools/check_code.py가 src/에서 chrome.storage.sync를 찾는다.
+- chrome.storage는 src/storage/만 다루고, 그 쓰기는 확장 프로그램 맥락에서 Web Lock 하나를 잡고 실행한다(D-016). tools/check_code.py가 src/storage/ 밖의 src/에서 chrome.storage와 navigator.locks를 찾는다.
 - 가림 먼저: 이미지와 영상은 document_start부터 가리고, 예외로 분류된 뒤에만 드러낸다. 분류가 끝나지 않았거나 실패한 요소는 가린 채로 둔다(D-008).
