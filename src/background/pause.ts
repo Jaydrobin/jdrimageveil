@@ -36,7 +36,7 @@ export function createPauseService(deps: PauseDeps): PauseService {
 
   return {
     async answer(query, tabId, frameId) {
-      const record = await deps.store.get(tabId);
+      const { record, seq } = await deps.store.state(tabId);
       const site = pauseSite(query.topUrl);
       if (record !== undefined && record.site === site) {
         // Chrome clears a tab's badge when its top document changes.
@@ -46,14 +46,14 @@ export function createPauseService(deps: PauseDeps): PauseService {
       // Only the top frame speaks for the tab's address; a child frame of a document being replaced
       // must not end the pause of the one replacing it.
       if (record !== undefined && frameId === 0) {
-        const seq = await deps.store.resume(tabId, site ?? undefined);
-        if (seq !== null) {
+        const next = await deps.store.resume(tabId, site ?? undefined);
+        if (next !== null) {
           deps.showPaused(tabId, false);
-          return { paused: false, seq };
+          return { paused: false, seq: next };
         }
         return answerAgain(tabId, site);
       }
-      return { paused: false, seq: await deps.store.seq() };
+      return { paused: false, seq };
     },
     set,
     async toggle(tabId) {
@@ -70,7 +70,7 @@ export function createPauseService(deps: PauseDeps): PauseService {
 
   // The record was replaced by a pause for this very site between the read and the lock.
   async function answerAgain(tabId: number, site: string | null): Promise<PauseState> {
-    const record = await deps.store.get(tabId);
-    return record !== undefined && record.site === site ? { paused: true, seq: record.seq } : { paused: false, seq: await deps.store.seq() };
+    const { record, seq } = await deps.store.state(tabId);
+    return record !== undefined && record.site === site ? { paused: true, seq: record.seq } : { paused: false, seq };
   }
 }

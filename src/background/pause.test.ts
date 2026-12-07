@@ -55,6 +55,35 @@ describe("pause service", () => {
     expect(await service.answer(query("https://a.example/"), 4, 0)).toEqual({ paused: false, seq: 2 });
   });
 
+  it("orders its answer before a pause that lands while it reads", async () => {
+    const session = fakeSession();
+    let during: (() => Promise<void>) | null = null;
+    const area = {
+      ...session.area,
+      async get(keys: string[]) {
+        const found = await session.area.get(keys);
+        const run = during;
+        during = null;
+        if (run !== null) await run();
+        return found;
+      },
+    };
+    const store = createPauseStore({ area, areaName: "session", onChanged: session.onChanged, locks: new FakeLockManager() });
+    const notices: unknown[] = [];
+    const service = createPauseService({
+      store,
+      async sendToTab(_tabId, message) {
+        notices.push(message);
+      },
+      showPaused() {},
+    });
+    during = () => service.set(4, true, "https://a.example/");
+    const answer = await service.answer(query("https://a.example/"), 4, 0);
+    expect(notices).toEqual([{ type: "pause", paused: true, seq: 1 }]);
+    // A frame keeps whichever state carries the higher seq, so the pause must win in either order.
+    expect(answer).toEqual({ paused: false, seq: 0 });
+  });
+
   it("resumes a tab and tells its frames with a higher seq", async () => {
     const { service, sent } = setup();
     await service.set(4, true, "https://a.example/");
@@ -84,8 +113,7 @@ describe("pause service", () => {
   it("leaves a tab with no content script alone", async () => {
     const { service, store } = setup();
     await service.toggle(8);
-    expect(await store.get(8)).toBeUndefined();
-    expect(await store.seq()).toBe(0);
+    expect(await store.state(8)).toEqual({ record: undefined, seq: 0 });
   });
 
   it("forgets a closed tab", async () => {

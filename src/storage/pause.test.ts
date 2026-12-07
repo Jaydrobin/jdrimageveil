@@ -22,15 +22,13 @@ describe("pauseSite", () => {
 describe("pause store", () => {
   it("records a pause per tab and raises one shared counter on every change", async () => {
     const { store } = makeStore();
-    expect(await store.get(1)).toBeUndefined();
-    expect(await store.seq()).toBe(0);
+    expect(await store.state(1)).toEqual({ record: undefined, seq: 0 });
     expect(await store.pause(1, "a.example")).toEqual({ site: "a.example", seq: 1 });
     expect(await store.pause(2, "b.example")).toEqual({ site: "b.example", seq: 2 });
     expect(await store.get(1)).toEqual({ site: "a.example", seq: 1 });
     expect(await store.resume(1)).toBe(3);
     expect(await store.get(1)).toBeUndefined();
-    expect(await store.get(2)).toEqual({ site: "b.example", seq: 2 });
-    expect(await store.seq()).toBe(3);
+    expect(await store.state(2)).toEqual({ record: { site: "b.example", seq: 2 }, seq: 3 });
   });
 
   it("changes nothing when resuming a tab that is not paused or is paused on the kept site", async () => {
@@ -51,8 +49,7 @@ describe("pause store", () => {
     const { store, session } = makeStore();
     session.data.set("pause.3", { site: 4, seq: "x" });
     session.data.set("pause.seq", -2);
-    expect(await store.get(3)).toBeUndefined();
-    expect(await store.seq()).toBe(0);
+    expect(await store.state(3)).toEqual({ record: undefined, seq: 0 });
   });
 
   it("tells a watcher the tab's record now and on each change of that tab only", async () => {

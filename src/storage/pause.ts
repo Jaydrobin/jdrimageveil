@@ -27,7 +27,8 @@ export interface PauseStoreDeps {
 
 export interface PauseStore {
   get(tabId: number): Promise<PauseRecord | undefined>;
-  seq(): Promise<number>;
+  // The record and the counter from one read, so an answer built from them is ordered against notices.
+  state(tabId: number): Promise<{ record: PauseRecord | undefined; seq: number }>;
   // Each change raises one counter shared by all tabs, so a frame can order what it hears.
   pause(tabId: number, site: string): Promise<PauseRecord>;
   // Removes the record unless it is for keepSite; gives the new counter, or null when nothing changed.
@@ -73,13 +74,18 @@ export function createPauseStore(deps: PauseStoreDeps): PauseStore {
     return readRecord((await deps.area.get([keyOf(tabId)]))[keyOf(tabId)]);
   }
 
+  async function state(tabId: number): Promise<{ record: PauseRecord | undefined; seq: number }> {
+    const found = await deps.area.get([keyOf(tabId), SEQ_KEY]);
+    return { record: readRecord(found[keyOf(tabId)]), seq: readSeq(found[SEQ_KEY]) };
+  }
+
   async function seq(): Promise<number> {
     return readSeq((await deps.area.get([SEQ_KEY]))[SEQ_KEY]);
   }
 
   return {
     get,
-    seq,
+    state,
     pause(tabId, site) {
       return locked(async () => {
         const record = { site, seq: (await seq()) + 1 };
