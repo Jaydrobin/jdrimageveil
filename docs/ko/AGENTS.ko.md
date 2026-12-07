@@ -104,8 +104,8 @@
 - 빌드: `npm run build`가 압축 해제된 확장 프로그램을 dist/에 만든다. chrome://extensions의 "압축해제된 확장 프로그램을 로드합니다"로 불러온다.
 - 빠른 시험 전체: `python3 tools/check_size.py`, `python3 tools/check_translations.py`, `npm test`. 각각 전체 소요 시간을 출력한다. 윈도우에 `python3`가 없으면 `py`를 쓴다.
 - 빠른 시험 파일 하나: `npx vitest run <path/to/file.test.ts> --reporter=dot`
-- 느린 시험 전체: 아직 없다. 페이지 동작을 바꾸는 첫 작업이 브라우저 시험 도구를 결정 항목으로 정하고 이 줄을 채운다.
-- 느린 시험 시나리오 하나: 아직 없다. 위 줄과 함께 채운다.
+- 느린 시험 전체: `npm run test:slow` (dist/를 빌드한 뒤 tests/browser/를 Playwright의 Chromium에서 돌린다, D-025). 기계마다 한 번: `npx playwright install chromium`, 또는 `IMAGE_VEIL_CHROMIUM`에 Chromium 경로를 준다.
+- 느린 시험 시나리오 하나: `npm run build` 뒤 `npx vitest run --config vitest.slow.config.ts tests/browser/<file>.test.ts -t "<시나리오 이름>"`
 - 기계 점검과 기대값: `npm run typecheck`는 출력 없이 종료 코드 0, `python3 tools/check_code.py`는 `check_code: OK`를 출력한다.
 - 표시 없는 고정 대기 점검: tools/check_code.py가 시험 파일(`*.test.*`, `*.spec.*`, tests/)의 setTimeout, setInterval, sleep, waitForTimeout, timers/promises를 찾는다. 같은 줄에 주석 표시 `fixed-wait: <이유>`가 있으면 통과한다.
 - 커밋 직전 체크리스트:
@@ -122,7 +122,7 @@
 
 - src/manifest.json의 permissions, host_permissions, content_scripts, content_security_policy, web_accessible_resources: 사용자가 설치할 때 받아들이는 보안 약속이며, 넓어진 권한이나 노출된 자원은 diff에서 놓치기 쉽다.
 - 저장 코드(src/storage/)와 내보내기·가져오기 파일 형식(src/storage/ 아래 예정): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
-- 콘텐츠 스크립트의 페이지 가림 경로(src/content/ 아래 예정). document_start에 넣는 CSS와 작은 아이콘 제외·Alt+호버 미리보기 로직을 포함한다: 결함이 이미지의 순간 노출로 나타나고, 타이밍과 페이지 구조에 따라 달라지며, 단위 시험을 쉽게 통과한다.
+- 콘텐츠 스크립트의 페이지 가림 경로(src/content/). document_start에 넣는 CSS와 작은 아이콘 제외·Alt+호버 미리보기 로직을 포함한다: 결함이 이미지의 순간 노출로 나타나고, 타이밍과 페이지 구조에 따라 달라지며, 단위 시험을 쉽게 통과한다.
 - 예외 사이트 도메인 일치 판정(src/storage/exceptions.ts): 잘못 일치하면 사용자가 고르지 않은 사이트에서 가림이 꺼진다.
 
 ## 12. 저장소 고유의 불변 규칙

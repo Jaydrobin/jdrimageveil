@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
+import { classify, hidingTopUrl, modeFor, sameMode, type FrameLike } from "./classify";
+
+describe("classify", () => {
+  it.each([
+    [47, 47, true],
+    [48, 48, true],
+    [49, 48, false],
+    [48, 49, false],
+    [1, 48, true],
+    [0, 20, false],
+    [20, 0, false],
+    [0, 0, false],
+    [48.5, 10, false],
+    [47.5, 47.5, true],
+    [600, 30, false],
+  ])("%s x %s under 48 → released %s", (width, height, released) => {
+    expect(classify(width, height, 48)).toBe(released);
+  });
+
+  it("releases nothing without a limit", () => {
+    expect(classify(10, 10, null)).toBe(false);
+  });
+
+  it("follows the limit at 1 and 512", () => {
+    expect(classify(1, 1, 1)).toBe(true);
+    expect(classify(2, 1, 1)).toBe(false);
+    expect(classify(512, 512, 512)).toBe(true);
+    expect(classify(513, 512, 512)).toBe(false);
+  });
+});
+
+function snapshot(settings: Partial<Settings> = {}, exceptions: string[] = []): Snapshot {
+  return { revision: 1, settings: { ...DEFAULT_SETTINGS, ...settings }, exceptions, status: "ok" };
+}
+
+describe("modeFor", () => {
+  const url = "https://news.example.com/article";
+
+  it("stays pending without a snapshot", () => {
+    expect(modeFor(undefined, url)).toEqual({ kind: "pending" });
+  });
+
+  it("is off when hiding is globally off", () => {
+    expect(modeFor(snapshot({ enabled: false }), url)).toEqual({ kind: "off" });
+  });
+
+  it("is off on an exception site, judged by the URL given", () => {
+    expect(modeFor(snapshot({}, ["*.example.com"]), url)).toEqual({ kind: "off" });
+    expect(modeFor(snapshot({}, ["mail.example.com"]), url)).toEqual({ kind: "on", maxPx: 48 });
+  });
+
+  it("releases nothing when the icon exemption is off", () => {
+    expect(modeFor(snapshot({ iconExemption: false, iconMaxPx: 100 }), url)).toEqual({ kind: "on", maxPx: null });
+  });
+
+  it("uses iconMaxPx as the limit", () => {
+    expect(modeFor(snapshot({ iconMaxPx: 16 }), url)).toEqual({ kind: "on", maxPx: 16 });
+  });
+
+  it.each(["empty", "unreadable", "newer"] as const)("hides with default icons for a %s snapshot", (status) => {
+    expect(modeFor(defaultSnapshot(status), url)).toEqual({ kind: "on", maxPx: 48 });
+  });
+
+  it("never treats non-http pages as exceptions", () => {
+    expect(modeFor(snapshot({}, ["localhost"]), "file:///home/user/a.html")).toEqual({ kind: "on", maxPx: 48 });
+  });
+});
+
+describe("sameMode", () => {
+  it("compares kind and limit", () => {
+    expect(sameMode({ kind: "on", maxPx: 48 }, { kind: "on", maxPx: 48 })).toBe(true);
+    expect(sameMode({ kind: "on", maxPx: 48 }, { kind: "on", maxPx: 16 })).toBe(false);
+    expect(sameMode({ kind: "on", maxPx: null }, { kind: "on", maxPx: 48 })).toBe(false);
+    expect(sameMode({ kind: "off" }, { kind: "pending" })).toBe(false);
+    expect(sameMode({ kind: "off" }, { kind: "off" })).toBe(true);
+  });
+});
+
+function frame(href: string | null, parent?: FrameLike): FrameLike {
+  const node = {
+    get location() {
+      return {
+        get href(): string {
+          if (href === null) throw new DOMException("Blocked a frame", "SecurityError");
+          return href;
+        },
+      };
+    },
+    parent: undefined as unknown as FrameLike,
+  };
+  node.parent = parent ?? node;
+  return node;
+}
+
+describe("hidingTopUrl", () => {
+  it("returns the URL of a top frame", () => {
+    expect(hidingTopUrl(frame("https://a.example/"))).toBe("https://a.example/");
+  });
+
+  it("returns the top URL through same-origin ancestors", () => {
+    const top = frame("https://a.example/");
+    expect(hidingTopUrl(frame("about:srcdoc", frame("https://a.example/inner", top)))).toBe("https://a.example/");
+  });
+
+  it("refuses a frame whose parent is cross-origin", () => {
+    expect(hidingTopUrl(frame("https://b.example/", frame(null)))).toBeNull();
+  });
+
+  it("refuses a frame whose top is readable but whose parent is not", () => {
+    const top = frame("https://a.example/");
+    expect(hidingTopUrl(frame("https://a.example/inner", frame(null, top)))).toBeNull();
+  });
+});
