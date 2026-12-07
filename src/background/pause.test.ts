@@ -94,6 +94,30 @@ describe("pause service", () => {
     expect(sent).toEqual([]);
   });
 
+  it("ends the pause of a tab that loaded a page with no content script or on another host", async () => {
+    const where: Record<number, string> = { 4: "https://a.example/next", 5: "https://b.example/" };
+    const { service, store, sent, badges } = setup(where);
+    await service.set(4, true, "https://a.example/");
+    await service.set(5, true, "https://a.example/");
+    await service.set(6, true, "https://a.example/");
+    sent.length = 0;
+    badges.length = 0;
+    await service.check(4);
+    await service.check(5);
+    await service.check(6);
+    await service.check(7);
+    expect(await store.get(4)).toEqual({ site: "a.example", seq: 1 });
+    expect(await store.get(5)).toBeUndefined();
+    expect(await store.get(6)).toBeUndefined();
+    expect(sent.filter((each) => each.frameId === undefined)).toEqual([
+      { tabId: 5, message: { type: "pause", paused: false, seq: 4 }, frameId: undefined },
+      { tabId: 6, message: { type: "pause", paused: false, seq: 5 }, frameId: undefined },
+    ]);
+    expect(badges).toEqual(["5:false", "6:false"]);
+    // A tab that is not paused is not asked.
+    expect(sent.some((each) => each.tabId === 7)).toBe(false);
+  });
+
   it("ties a page that is not a website to its address", async () => {
     const { service } = setup();
     await service.set(2, true, "file:///C:/a.html#x");

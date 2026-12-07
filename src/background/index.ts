@@ -42,5 +42,8 @@ chrome.commands.onCommand.addListener((command, tab) => {
   runCommand(command, tab?.id, store, pause).catch((error: unknown) => console.error(`Image Veil: command ${command} failed`, error));
 });
 
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status === "complete") void pause.check(tabId);
+});
 chrome.tabs.onRemoved.addListener((tabId) => void pause.forget(tabId));
 chrome.tabs.onReplaced.addListener((_added, removed) => void pause.forget(removed));

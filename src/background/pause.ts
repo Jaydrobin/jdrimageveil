@@ -12,6 +12,9 @@ export interface PauseService {
   answer(query: PauseQuery, tabId: number, frameId: number): Promise<PauseState>;
   set(tabId: number, paused: boolean, url: string): Promise<void>;
   toggle(tabId: number): Promise<void>;
+  // After a tab loads a page: a page with no content script never asks, so its pause would wait
+  // for the tab's return to the site.
+  check(tabId: number): Promise<void>;
   forget(tabId: number): Promise<void>;
 }
 
@@ -61,6 +64,14 @@ export function createPauseService(deps: PauseDeps): PauseService {
       const answer = await deps.sendToTab(tabId, request, 0).catch(() => undefined);
       // A tab with no content script has nothing to pause.
       if (isWhereAnswer(answer)) await set(tabId, true, answer.url);
+    },
+    async check(tabId) {
+      if ((await deps.store.get(tabId)) === undefined) return;
+      const request: WhereRequest = { type: "where" };
+      const answer = await deps.sendToTab(tabId, request, 0).catch(() => undefined);
+      const site = isWhereAnswer(answer) ? pauseSite(answer.url) : null;
+      const seq = await deps.store.resume(tabId, site ?? undefined);
+      if (seq !== null) await notify(tabId, { type: "pause", paused: false, seq });
     },
     async forget(tabId) {
       await deps.store.resume(tabId);

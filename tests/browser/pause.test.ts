@@ -101,6 +101,20 @@ describe("tab pause", () => {
     expect(await isOff(a.page)).toBe(false);
   });
 
+  it("ends when the tab goes to a page with no content script", async () => {
+    const a = await openAt(server.url("localhost", "/page/inner"));
+    const popup = await browser.openExtensionPage("popup.html", a.tabId);
+    await popup.waitForFunction(() => !(document.getElementById("pause") as HTMLInputElement).disabled);
+    await popup.locator("#pause").click();
+    await waitOff(a.page, true);
+
+    await a.page.goto("chrome://version/");
+    await expect.poll(() => record(a.tabId)).toBeUndefined();
+    await a.page.goto(server.url("localhost", "/page/inner"));
+    await a.page.waitForFunction(() => document.readyState === "complete");
+    expect(await isOff(a.page)).toBe(false);
+  });
+
   it("ends a preview in progress when the tab is paused", async () => {
     const a = await browser.newPage();
     await a.goto(server.url("localhost", "/page/preview"));
