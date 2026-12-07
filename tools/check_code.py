@@ -20,7 +20,13 @@ FIXED_WAIT = re.compile(r"\b(setTimeout|setInterval|sleep|waitForTimeout)\s*\(|t
 SOURCE_SUFFIXES = {".ts", ".js", ".mjs", ".html", ".css", ".json"}
 NETWORK = re.compile(r"\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts\s*\(|chrome\.storage\.sync")
 REMOTE_URL = re.compile(r"(?:https?|wss?)://(?!www\.w3\.org/)")
-GATE_ONLY = re.compile(r"\bchrome\.storage\b|\bnavigator\.locks\b")
+# Property access with `.`, `?.` or brackets, and destructuring, of chrome.storage and navigator.locks.
+GATE_ONLY = re.compile(
+    r"\b(chrome)\s*(?:\?\.|\.|\[\s*[\"'`])\s*storage\b"
+    r"|\b(navigator)\s*(?:\?\.|\.|\[\s*[\"'`])\s*locks\b"
+    r"|\{[^}]*\bstorage\b[^}]*\}\s*=\s*(?:globalThis\s*\??\.\s*)?chrome\b"
+    r"|\{[^}]*\blocks\b[^}]*\}\s*=\s*(?:globalThis\s*\??\.\s*)?navigator\b"
+)
 GATE_DIR = ("src", "storage")
 
 
