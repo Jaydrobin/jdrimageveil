@@ -8,3 +8,8 @@ D-005 | 2026-12-07 | active | Build with esbuild, each entry its own classic (II
 D-006 | 2026-12-07 | active | Unit tests on Vitest; npm with exact-pinned dev dependencies typescript, esbuild, @types/chrome, vitest; Node ^22.12, ^24 or >=26 | PR #1
 D-007 | 2026-12-07 | active | The extension sends no network requests and loads no remote code; tools/check_code.py checks src/ | PR #1
 D-008 | 2026-12-07 | active | Hide first: media is hidden from document_start and revealed only once classified as exempt; pending or failed classification stays hidden | PR #1
+D-009 | 2026-12-07 | active | First release hides img/picture, CSS background images, and video with its poster; canvas, complex svg and cross-origin iframe contents are never force-hidden | PR #n
+D-010 | 2026-12-07 | active | Hiding happens only when the page is displayed; image and video downloads are never blocked at the network level | PR #n
+D-011 | 2026-12-07 | active | What to hide is decided only by element type and size rules; no content analysis and no models | PR #n
+D-012 | 2026-12-07 | active | First release is installed unpacked on desktop Chrome by hand; no Chrome Web Store listing and no support for other browsers | PR #n
+D-013 | 2026-12-07 | active | Settings move between PCs only through a JSON file the user exports and imports; no automatic sync, server or account | PR #n
