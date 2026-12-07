@@ -14,7 +14,7 @@ D-011 | 2026-12-07 | active | What to hide is decided only by element type and s
 D-012 | 2026-12-07 | active | First release is installed unpacked on desktop Chrome by hand; no Chrome Web Store listing and no support for other browsers | PR #2
 D-013 | 2026-12-07 | active | Settings move between PCs only through a JSON file the user exports and imports; no automatic sync, server or account | PR #2
 D-014 | 2026-12-07 | active | docs/roadmap.md joins the second tier of authority in AGENTS.md principle 1; product goal, first-release scope and task order change only with user approval | PR #2
-D-015 | 2026-12-07 | active | Key imageVeil in storage.local holds settings, exceptions, schemaVersion and revision; migrated on read, saved on next write | docs/design/settings-and-exceptions.md
-D-016 | 2026-12-07 | active | Only src/storage/ touches chrome.storage; writes run under one Web Lock from extension contexts only; tools/check_code.py checks | docs/design/settings-and-exceptions.md
-D-017 | 2026-12-07 | active | Exception entries: exact hosts or *.domain wildcards; one click adds the exact host; ports ignored; only http(s) pages match | docs/design/settings-and-exceptions.md
-D-018 | 2026-12-07 | active | Damaged or newer-schema data runs on defaults, not overwritten on read; writes refused while the stored schema is newer | docs/design/settings-and-exceptions.md
+D-015 | 2026-12-07 | active | Key imageVeil in storage.local holds settings, exceptions, schemaVersion and revision; migrated on read, saved on next write | PR #3
+D-016 | 2026-12-07 | active | Only src/storage/ touches chrome.storage; writes run under one Web Lock from extension contexts only; tools/check_code.py checks | PR #3
+D-017 | 2026-12-07 | active | Exception entries: exact hosts or *.domain wildcards; one click adds the exact host; ports ignored; only http(s) pages match | PR #3
+D-018 | 2026-12-07 | active | Damaged or newer-schema data runs on defaults, not overwritten on read; writes refused while the stored schema is newer | PR #3
