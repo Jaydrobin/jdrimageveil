@@ -33,3 +33,9 @@ D-030 | 2026-12-07 | active | Background images of elements and their ::before/:
 D-031 | 2026-12-07 | active | A background part is released when every layer is a gradient, or when its border box times CSS zoom passes D-021's size test | PR #6
 D-032 | 2026-12-07 | active | A hidden background part above the limit shows the icon as a border-image fill over its background color, under its content; no icon on inline boxes, html or body | PR #6
 D-033 | 2026-12-07 | active | Task 3 hides non-gradient background-image layers only; border-image, list-style-image and pseudo-elements besides ::before/::after stay shown | PR #6
+D-034 | 2026-12-07 | active | Styles live in content.css picked by data-imageveil-style on html (none is the icon); values are !important custom properties on html | docs/design/veil-styles-preview.md
+D-035 | 2026-12-07 | active | Blur: border-box-clipped filter on img, input[type=image], video and on background parts without own content; others get the icon | docs/design/veil-styles-preview.md
+D-036 | 2026-12-07 | active | Solid: pixels moved out as for the icon, then solidColor (default #808080): background on replaced elements, border-image on parts | docs/design/veil-styles-preview.md
+D-037 | 2026-12-07 | active | The icon box stays translucent gray; no first-release style uses backgroundColor; blurPx range and previewKey choices are unchanged | docs/design/veil-styles-preview.md
+D-038 | 2026-12-07 | active | Preview shows the topmost hidden element at the pointer (video, backgrounds too, not html/body) on a trusted move with the key held | docs/design/veil-styles-preview.md
+D-039 | 2026-12-07 | active | Preview ends on keyup, other key, move without key, pointer change or exit, blur, visibilitychange; starts only in the keyboard frame | docs/design/veil-styles-preview.md
