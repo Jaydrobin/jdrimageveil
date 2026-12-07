@@ -43,7 +43,7 @@ Roots come into being by three paths, and each one is caught where it happens:
 
 `canHostShadow(localName)` filters elements before the `chrome.dom` call: only custom element names (with a hyphen) and the built-in elements that may host a root (article, aside, blockquote, body, div, footer, h1 to h6, header, main, nav, p, section, span) are asked. img, video, a, li and the rest never are.
 
-While the document is loading, each callback of the document's observer also asks the last element added in the previous callback and its ancestors. Those are the elements the parser still had open when it stopped, so a declarative root whose template start tag fell after a parser pause is found at the parser's next batch; until then its media can paint (see "Gaps").
+The parser stops between batches wherever its input or time budget ends, even on a small local page, so a host's insertion and its template start tag can fall in different batches. While the document is loading, the elements the parser still has open when a batch ends (the last node it added and that node's ancestors, as far as they can host a root) are therefore asked again at the start of the next callback, and watched meanwhile by the content script's ResizeObserver: a root that gets content changes its host's size, and the ResizeObserver callback, which runs before that frame paints, asks the host for its root. When the document stops loading, they are asked once more and no longer watched.
 
 ## Channel between the two worlds
 
@@ -68,7 +68,7 @@ src/content/index.ts keeps task 2's structure: one MutationObserver and one Resi
 
 1. Registration of a root (first sight by any path): put the sheet first in its `adoptedStyleSheets`; add it to the registry; `mutationObserver.observe(root, …)` with the same options as the document (child list, subtree, the release marker); listen for `imageveil-root` on it; then, as for added nodes, sync markers and observe every img and input[type=image] in it when the mode releases icons, and search it for hosts (path 3). A root seen again only gets its sheet checked.
 2. The registry holds the roots as `WeakRef`s with a `WeakSet` for membership, so removed components are not kept alive; dead references are dropped when a mode change walks the list and whenever the list has doubled since the last walk.
-3. MutationObserver callback: records from roots are handled like records from the document (added releasable elements observed, copied markers removed, page changes to the marker undone); each added element that `canHostShadow` is also asked for a root (path 2); while loading, the last-added tail check above; the off attribute still lives only on the document's html element.
+3. MutationObserver callback: records from roots are handled like records from the document (added releasable elements observed, copied markers removed, page changes to the marker undone); each added element that `canHostShadow` is also asked for a root (path 2); while loading, the parser's open elements are asked and watched as above, and the ResizeObserver callback asks a watched open element for its root before applying the size rule to anything else; the off attribute still lives only on the document's html element.
 4. Mode change: markers are removed and releasable elements observed in the document and in every registered root.
 5. The ResizeObserver callback and the size rule are unchanged; elements inside roots are observed by the same observer.
 
@@ -119,11 +119,12 @@ tools/build.mjs adds the main-world entry and loads `.css` imports as text for c
 
 - Every `attachShadow` call: one event dispatch and one registration in the page's call; on a page that builds hundreds of components in one task this is in that task (estimate: tens of microseconds per root; measured below).
 - Every added element that can host a root: one `chrome.dom` call (about 1.4 µs); a page of 10 000 divs pays about 14 ms over its whole load, spread over the parser's batches. Added subtrees are not searched, except a root's own subtree when it is registered.
+- While loading: at each callback, the parser's open elements (the depth of the tree, usually a few tens) are asked once and their ResizeObserver watch moved; each size change of one of them during loading costs one `chrome.dom` call.
 - One sheet shared by all roots; one MutationObserver and one ResizeObserver with more targets; a settings change walks the registry once.
 
 ## Gaps
 
-- A declarative root whose template start tag comes in a later parser batch than its host (a network pause or parser yield between `<host>` and `<template shadowrootmode>`) paints its media until the parser's next batch inserts anything into the document; then the tail check finds it.
+- A declarative root whose template start tag comes in a later parser batch than its host, on a host whose size does not change when the root gets content (a size fixed by the page's CSS), paints its media until the parser's next batch inserts anything; then it is found.
 - Roots made without `attachShadow` and outside the parser are found only if their host is added to the document or a registered root after the root exists, and only if the host itself is the added node: `setHTMLUnsafe` and `parseHTMLUnsafe` with declarative templates, and `cloneNode`/`importNode` of a host whose root is clonable.
 - A root attached through another frame's `attachShadow` (`otherFrame.Element.prototype.attachShadow.call(element)`) is not reported to this frame; it is found only as above.
 - A page that removes the extension's sheet by changing the array in place (`root.adoptedStyleSheets.splice(…)`, `length = 0`) rather than assigning it shows that root's media until its next assignment.
@@ -140,14 +141,14 @@ Scenarios (new file tests/browser/shadow.test.ts; task 2's scenarios run unchang
 
 1. Kinds in roots: img, img in picture, input[type=image], video poster inside an open and a closed root are hidden (computed style where the test can reach the root, no red pixels everywhere); an img slotted from the light DOM is hidden by the document rule. Right after `attachShadow` and `innerHTML` in one page script, the new img computes as hidden.
 2. Late roots: a root attached to a host already in the document, and custom elements upgraded by a `customElements.define` after load, are hidden with the indicator log empty.
-3. Declarative roots: open and closed, and a declarative root nested inside one, hidden with the indicator log empty.
+3. Declarative roots: open and closed, and a declarative root nested inside one, hidden with the indicator log empty; scripts inside the roots hand each root to the indicator in the parser batch that adds its image. A page whose server pauses between `<div id=host>` and its `<template shadowrootmode>` (node.mjs sends a body in parts with a pause between them) shows the root's image hidden with the indicator log empty.
 4. Roots in roots: an imperative root inside a closed root, and a host attached while detached and inserted later, hidden.
 5. Size rule in roots: a 24 px img in a root is released; grown to 200 px it is hidden in the same frame and the indicator log stays empty; shrunk, released again.
 6. Page interference: a Lit-style component that assigns its `adoptedStyleSheets` right after `attachShadow`, and again later, stays hidden; a forged or removed marker inside a root is undone; hostile unlayered `!important` rules in the root stay beaten.
 7. Settings: global off releases media in roots (red pixels present) and on hides it again; an exception site shows media in roots; changing `iconMaxPx` reclassifies an icon in a root.
 8. Frames: roots in a same-origin iframe are hidden; roots in a cross-origin frame inside a page that is not excepted are shown.
 
-The chunked declarative gap is not a scenario; it is recorded above.
+The fixed-size host variant of the parser-pause gap is not a scenario; it is recorded above.
 
 ## Unit tests
 
@@ -186,7 +187,7 @@ Each commit passes the fast tests and machine checks, and from step 4 on the slo
 1. This design doc.
 2. Decision entries.
 3. `canHostShadow`, `sheetFirst`, the registry, and their unit tests.
-4. content.css `:host-context` selectors, CSS text in the build, the isolated script's root handling (paths 2 and 3, the tail check, registry, mode change): declarative roots and roots that exist when their host is inserted are hidden.
+4. content.css `:host-context` selectors, CSS text in the build, the isolated script's root handling (paths 2 and 3, the parser's open elements, registry, mode change): declarative roots and roots that exist when their host is inserted are hidden.
 5. main-world.ts, its build entry and the manifest entry, and the channel's isolated side: imperative, late and nested roots are hidden.
 6. Slow-test helpers and scenarios.
 7. perf-hide.mjs page argument and the shadow-root page.

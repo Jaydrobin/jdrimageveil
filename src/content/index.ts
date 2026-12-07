@@ -45,9 +45,14 @@ function observing(): boolean {
 // contentRect leaves out CSS zoom on the element and its ancestors, so it is scaled back to the
 // size actually painted (currentCSSZoom is missing before Chrome 128). Elements are observed by
 // their device-pixel box, which zoom changes, so a later zoom change is reported too.
+// It also watches the elements the parser has open while the document loads (parserOpen below).
 const resizeObserver = new ResizeObserver((entries) => {
-  if (mode.kind !== "on") return;
   for (const entry of entries) {
+    if (parserProbes.has(entry.target)) {
+      registerHost(entry.target);
+      continue;
+    }
+    if (mode.kind !== "on") continue;
     const zoom = (entry.target as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
     setShown(entry.target, classify(entry.contentRect.width * zoom, entry.contentRect.height * zoom, mode.maxPx));
   }
@@ -103,15 +108,33 @@ function checkHost(element: Element): void {
 }
 
 // The parser attaches a declarative root when it reaches <template shadowrootmode>, and nothing
-// reports it. If it paused between the host and the template, the host is among the elements it
-// still had open: the last node it added and that node's ancestors, asked at its next batch.
-let tail: Node | null = null;
+// reports it. When it stops inside a host before the template, the host is among the elements it
+// still has open: the last node it added and that node's ancestors. While the document loads, those
+// are asked again at the parser's next batch and watched by the ResizeObserver meanwhile, since a
+// root that gets content changes its host's size and the callback runs before that frame paints.
+let parserOpen: Element[] = [];
+const parserProbes = new WeakSet<Element>();
 
-function checkTail(): void {
-  for (let node = tail; node !== null; node = node instanceof ShadowRoot ? node.host : node.parentNode) {
-    if (node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+function openChain(node: Node): Element[] {
+  const chain: Element[] = [];
+  for (let current: Node | null = node; current !== null; current = current instanceof ShadowRoot ? current.host : current.parentNode) {
+    if (current.nodeType === Node.ELEMENT_NODE && canHostShadow((current as Element).localName)) chain.push(current as Element);
   }
-  tail = null;
+  return chain;
+}
+
+function setParserOpen(next: Element[]): void {
+  for (const element of parserOpen) {
+    if (next.includes(element)) continue;
+    parserProbes.delete(element);
+    resizeObserver.unobserve(element);
+  }
+  for (const element of next) {
+    if (parserProbes.has(element)) continue;
+    parserProbes.add(element);
+    resizeObserver.observe(element);
+  }
+  parserOpen = next;
 }
 
 // main-world.ts reports roots made by attachShadow and assignments of adoptedStyleSheets during the
@@ -135,7 +158,7 @@ if (tracking) {
 
 // Microtask after the page's change, before the next paint; it reads no layout.
 const mutationObserver = new MutationObserver((records) => {
-  if (tail !== null) checkTail();
+  for (const element of parserOpen) registerHost(element);
   let last: Node | null = null;
   for (const record of records) {
     if (record.type === "childList") {
@@ -151,10 +174,15 @@ const mutationObserver = new MutationObserver((records) => {
       syncMarker(record.target as Element);
     }
   }
-  if (tracking && last !== null && document.readyState === "loading") tail = last;
+  if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? openChain(last) : []);
 });
 mutationObserver.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN, OFF_ATTR] });
-if (tracking) document.addEventListener("readystatechange", () => tail !== null && checkTail());
+if (tracking) {
+  document.addEventListener("readystatechange", () => {
+    for (const element of parserOpen) registerHost(element);
+    setParserOpen([]);
+  });
+}
 // The html element can carry the off attribute in the page's markup, which no mutation reports.
 syncRoot();
 
@@ -165,6 +193,7 @@ function setMode(next: Mode): void {
   // Rescanning gives every element a fresh initial ResizeObserver notification before the next
   // paint, so small icons are released again without blinking.
   resizeObserver.disconnect();
+  for (const element of parserOpen) resizeObserver.observe(element);
   shown = new WeakSet();
   const scopes: ParentNode[] = [document];
   roots.forEach((root) => scopes.push(root));
