@@ -503,6 +503,15 @@ function checkHost(element: Element): void {
   if (canHostShadow(element.localName)) registerHost(element);
 }
 
+// Roots made without attachShadow (setHTMLUnsafe, clones of clonable roots) can sit on any host in an
+// added subtree, and no mutation reports them. The parser adds elements before their children, so
+// its nodes skip the walk.
+function checkHostsIn(element: Element): void {
+  checkHost(element);
+  if (element.firstElementChild === null) return;
+  for (const inner of element.querySelectorAll("*")) checkHost(inner);
+}
+
 // The parser attaches a declarative root when it reaches <template shadowrootmode>, and nothing
 // reports it. When it stops inside a host before the template, the host is among the elements it
 // still has open: the last node added to the document and that node's ancestors. While the document
@@ -605,7 +614,7 @@ const mutationObserver = new MutationObserver((records) => {
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
         if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, covered);
-        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHostsIn(node as Element);
         if (inDocument) last = node;
       }
       for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
