@@ -2,7 +2,7 @@ import { defaultStore } from "../storage/store";
 import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
 import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
-import { isWhereRequest, type WhereAnswer } from "../shared/messages";
+import { isPauseNotice, isPauseState, isWhereRequest, type PauseQuery, type PauseState, type WhereAnswer } from "../shared/messages";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
 
@@ -929,17 +929,49 @@ if (topUrl === null) {
   setMode(OFF);
 } else {
   const store = defaultStore();
-  const apply = (snapshot: Snapshot) => {
+  let snapshot: Snapshot | undefined;
+  // Tab pause (D-042): hiding starts from the settings alone and turns off when the service worker
+  // says the tab is paused; an answer that never comes leaves hiding on (D-008).
+  let paused = false;
+  let pauseSeq = -1;
+  // The settings and the pause meet here only, so every change of either ends a preview (D-039).
+  const refresh = () => {
+    if (snapshot === undefined) return;
     endPreview();
     setStyle(styleFor(snapshot.settings));
-    setMode(modeFor(snapshot, topUrl));
+    setMode(paused ? OFF : modeFor(snapshot, topUrl));
     previewKey = mode.kind === "on" ? snapshot.settings.previewKey : null;
   };
+  const apply = (next: Snapshot) => {
+    snapshot = next;
+    refresh();
+  };
+  const notePause = (state: PauseState) => {
+    if (state.seq <= pauseSeq) return;
+    pauseSeq = state.seq;
+    if (state.paused === paused) return;
+    paused = state.paused;
+    refresh();
+  };
+  const askPause = () => {
+    const query: PauseQuery = { type: "pause?", topUrl };
+    chrome.runtime.sendMessage(query).then(
+      (answer: unknown) => {
+        if (isPauseState(answer)) notePause(answer);
+      },
+      () => undefined,
+    );
+  };
+  chrome.runtime.onMessage.addListener((message: unknown) => {
+    if (isPauseNotice(message)) notePause(message);
+  });
   let unwatch = store.watch(apply);
-  // Change events may not reach a page while it sits in the back/forward cache.
+  askPause();
+  // Change events and pause notices may not reach a page while it sits in the back/forward cache.
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
     unwatch();
     unwatch = store.watch(apply);
+    askPause();
   });
 }

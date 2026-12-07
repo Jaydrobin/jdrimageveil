@@ -56,9 +56,24 @@ export async function launch(): Promise<Browser> {
     async reset() {
       await Promise.all(context.pages().map((page) => page.close()));
       const worker = await serviceWorker();
-      await worker.evaluate(() => chrome.storage.local.clear());
+      // Closing a paused tab makes the service worker drop its record, and the record goes last.
+      await worker.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const check = async () => {
+              const keys = Object.keys(await chrome.storage.session.get(null));
+              if (!keys.some((key) => /^pause\.\d+$/.test(key))) {
+                chrome.storage.onChanged.removeListener(check);
+                resolve();
+              }
+            };
+            chrome.storage.onChanged.addListener(check);
+            void check();
+          }),
+      );
+      await worker.evaluate(() => Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]));
       revision = 0;
-      const left = await worker.evaluate(() => chrome.storage.local.get(null));
+      const left = await worker.evaluate(async () => ({ ...(await chrome.storage.local.get(null)), ...(await chrome.storage.session.get(null)) }));
       if (Object.keys(left).length !== 0) throw new Error(`storage not empty after reset: ${JSON.stringify(left)}`);
     },
     async writeSettings(settings, exceptions = []) {

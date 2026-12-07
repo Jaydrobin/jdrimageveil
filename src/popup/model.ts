@@ -17,14 +17,17 @@ export interface PopupView {
   status: Text | null;
   notes: Text[];
   action: SiteAction;
+  // The pause switch: checked while the tab is paused; offered while hiding runs in the tab.
+  pause: { checked: boolean; disabled: boolean };
 }
 
 const t = (key: Text["key"], ...args: (string | number)[]): Text => ({ key, args });
 
-export function popupView(snapshot: Snapshot | undefined, tab: TabInfo): PopupView {
+// paused is undefined until the tab's record has been read.
+export function popupView(snapshot: Snapshot | undefined, tab: TabInfo, paused?: boolean): PopupView {
   const locked = snapshot?.status === "newer";
   const enabled = snapshot?.settings.enabled ?? true;
-  const view: PopupView = { locked, enabled, place: null, status: null, notes: [], action: { kind: "none" } };
+  const view: PopupView = { locked, enabled, place: null, status: null, notes: [], action: { kind: "none" }, pause: { checked: paused === true, disabled: true } };
   if (snapshot === undefined || tab.kind === "loading") return view;
   if (tab.kind === "unavailable") {
     view.status = t("popupUnavailable");
@@ -32,10 +35,15 @@ export function popupView(snapshot: Snapshot | undefined, tab: TabInfo): PopupVi
     return view;
   }
 
+  // A pause can always be ended; it is started only where hiding runs.
+  const pausable = (hidden: boolean) => ({ checked: paused === true, disabled: paused === undefined || (paused === false && !hidden) });
+  const hiding = paused === true ? t("popupStatusPaused") : t("popupStatusHiding");
+
   const entry = exceptionEntryForUrl(tab.url);
   if (entry === null) {
     view.place = schemeOf(tab.url);
-    view.status = enabled ? t("popupStatusHiding") : t("popupGlobalOff");
+    view.status = enabled ? hiding : t("popupGlobalOff");
+    view.pause = pausable(enabled);
     view.notes.push(t("popupNotWebsite"));
     return view;
   }
@@ -47,13 +55,16 @@ export function popupView(snapshot: Snapshot | undefined, tab: TabInfo): PopupVi
     view.status = enabled ? t("popupStatusException") : t("popupGlobalOff");
     if (wildcards[0] !== undefined) view.notes.push(t("popupStaysThroughWildcard", wildcards[0]));
     view.action = { kind: "remove", entry };
+    view.pause = pausable(false);
   } else if (wildcards[0] !== undefined) {
     // Removing a wildcard would hide every subdomain again; that is done in the options page (D-048).
     view.status = enabled ? t("popupStatusWildcard", wildcards[0]) : t("popupGlobalOff");
     view.action = { kind: "options" };
+    view.pause = pausable(false);
   } else {
-    view.status = enabled ? t("popupStatusHiding") : t("popupGlobalOff");
+    view.status = enabled ? hiding : t("popupGlobalOff");
     view.action = { kind: "add", entry };
+    view.pause = pausable(enabled);
   }
   return view;
 }

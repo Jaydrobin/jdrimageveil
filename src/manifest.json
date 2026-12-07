@@ -56,5 +56,21 @@
       "match_origin_as_fallback": true,
       "world": "MAIN"
     }
-  ]
+  ],
+  "commands": {
+    "toggle-hiding": {
+      "suggested_key": {
+        "default": "Alt+Shift+H",
+        "mac": "MacCtrl+Shift+H"
+      },
+      "description": "__MSG_commandToggleHiding__"
+    },
+    "toggle-tab-pause": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "MacCtrl+Shift+P"
+      },
+      "description": "__MSG_commandToggleTabPause__"
+    }
+  }
 }

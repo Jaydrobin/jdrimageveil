@@ -1,3 +1,4 @@
+import { TOGGLE_HIDING, TOGGLE_TAB_PAUSE } from "../background/commands";
 import { DEFAULT_SETTINGS, type HidingStyle, type PreviewKey, type Settings, type Snapshot } from "../storage/schema";
 import { defaultStore, StorageError } from "../storage/store";
 import { errorText } from "../ui/errors";
@@ -165,6 +166,18 @@ exceptionInput.addEventListener("input", () => {
   highlighted = null;
   render();
 });
+
+// Chrome keeps the bound keys; they change only at chrome://extensions/shortcuts.
+function showShortcuts(): void {
+  void chrome.commands.getAll().then((commands) => {
+    const keys = (name: string) => commands.find((command) => command.name === name)?.shortcut || msg("shortcutNotSet");
+    byId<HTMLElement>("shortcut-hiding").textContent = keys(TOGGLE_HIDING);
+    byId<HTMLElement>("shortcut-pause").textContent = keys(TOGGLE_TAB_PAUSE);
+  });
+}
+showShortcuts();
+addEventListener("focus", showShortcuts);
+byId<HTMLButtonElement>("change-shortcuts").addEventListener("click", () => void chrome.tabs.create({ url: "chrome://extensions/shortcuts" }));
 
 store.watch((next) => {
   snapshot = next;

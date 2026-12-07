@@ -77,4 +77,17 @@ describe("popupView", () => {
     expect(popupView(snap([], true, "newer"), page("https://a.example/")).locked).toBe(true);
     expect(popupView(snap([], true, "repaired"), page("https://a.example/")).locked).toBe(false);
   });
+
+  it("offers pausing only where hiding runs, and always offers ending a pause", () => {
+    const url = page("https://a.example/");
+    expect(popupView(snap(), url).pause).toEqual({ checked: false, disabled: true });
+    expect(popupView(snap(), url, false).pause).toEqual({ checked: false, disabled: false });
+    expect(popupView(snap(), url, true)).toMatchObject({ status: { key: "popupStatusPaused" }, pause: { checked: true, disabled: false } });
+    expect(popupView(snap([], false), url, false).pause.disabled).toBe(true);
+    expect(popupView(snap(["a.example"]), url, false).pause.disabled).toBe(true);
+    expect(popupView(snap(["a.example"]), url, true)).toMatchObject({ status: { key: "popupStatusException" }, pause: { checked: true, disabled: false } });
+    expect(popupView(snap(["*.a.example"]), url, false).pause.disabled).toBe(true);
+    expect(popupView(snap(), page("file:///x.html"), false).pause.disabled).toBe(false);
+    expect(popupView(snap(), { kind: "unavailable" }, false).pause.disabled).toBe(true);
+  });
 });
