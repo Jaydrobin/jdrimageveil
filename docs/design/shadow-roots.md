@@ -191,31 +191,3 @@ Each commit passes the fast tests and machine checks, and from step 4 on the slo
 6. Slow-test helpers and scenarios.
 7. perf-hide.mjs page argument and the shadow-root page.
 8. docs/roadmap.md: task 7 done.
-
-## Open decisions
-
-1. How roots are found. Recommendation: (c) both worlds, as above: a main-world wrapper of `attachShadow` reports imperative roots the moment they exist, and the isolated script finds declarative roots with `chrome.dom.openOrClosedShadowRoot` and reaches closed roots with it.
-   - (a) Main world only: the main world cannot reach closed declarative roots (only `ElementInternals` of the page's own element can), and would need the settings and the size rule passed to it, which puts settings on the page's side.
-   - (b) Isolated world only: no mutation record exists for a root attached to a connected host or for a custom element upgraded after `define`, so those roots, which are the common case for components defined by deferred or module scripts, would never be found; searching every element on every mutation would still miss them, since attaching changes nothing that is reported.
-   - What changes with the pick: (b) removes the manifest entry and main-world.ts, and leaves late and upgraded roots visible; (a) moves registration and release into the main world.
-   - Rests on verified facts (probes for each of the above).
-2. How hiding goes into a root. Recommendation: a constructed sheet first in `adoptedStyleSheets`, put back by the main-world setter replacement when the page assigns the list.
-   - A `<style>` element as the root's first child, put back by the MutationObserver when the page removes it: beats layered page rules in the root's `<style>` too, and needs no setter replacement; but it is a node in the page's root, so it changes `:first-child` and `:nth-child` matches, `firstElementChild`, `children` and the root's `innerHTML`, which can break the component's own styling and code.
-   - What changes with the pick: "Hiding inside a root", the second replacement in main-world.ts, the in-place splice gap (gone with `<style>`), the layered-`<style>` gap (gone with `<style>`), scenario 6.
-   - Rests on verified facts for cascade order and the setter; on an assumption that changes to the root's child nodes break more pages than layered `!important` rules on images inside roots.
-3. Whether to accept what the page can see (section "What the page can see"), for open and closed roots alike. Recommendation: accept; it is needed to meet D-008 inside roots, and it exposes no file and no settings.
-   - Leave closed roots out: closed roots skip the sheet and the release logic, so their media stays visible; the page still sees the replaced functions.
-   - Do the whole task without the main world: option (b) of decision 1, with its gaps.
-   - What changes with the pick: the scope of "How roots are found" and the scenarios for closed roots.
-   - Rests on verified facts (probes of `toString`, the events and the sheet list); whether any site reacts to the replaced functions is an assumption for the user's check on real sites.
-4. How the off state reaches roots. Recommendation: `:host-context(html:not([data-imageveil-off]))` selectors in content.css, so the one off attribute and one file serve both.
-   - Disable the shared sheet (`sheet.disabled`) on mode change: no `:host-context`, but the off state then has two switches to keep in step, and the root sheet would be a separate rule text built from content.css by rewriting selectors.
-   - Inherited custom property with a container style query: works across boundaries, but harder to read and only for custom properties.
-   - What changes with the pick: content.css, the build step, mode change in index.ts.
-   - Rests on verified facts (probe of `:host-context` in nested roots and of the selector list in the document).
-
-New decision entries to add once approved:
-
-- D-027 | active | Shadow roots: a MAIN-world script wraps attachShadow and the adoptedStyleSheets setter and tells the isolated script by DOM events; it holds no settings or data | PR
-- D-028 | active | Declarative and nested roots are found by the content script's MutationObserver with chrome.dom.openOrClosedShadowRoot on elements that can host a root | PR
-- D-029 | active | In shadow roots, hiding is one constructed sheet from content.css, first in adoptedStyleSheets; :host-context(html) follows the off attribute | PR
