@@ -1,6 +1,6 @@
 import { defaultStore } from "../storage/store";
 import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, subtreeTops, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
 import { isPauseNotice, isPauseState, isWhereRequest, type PauseQuery, type WhereAnswer } from "../shared/messages";
 import { pauseSite } from "../storage/pause";
@@ -507,8 +507,7 @@ function checkHost(element: Element): void {
 }
 
 // Roots made without attachShadow (setHTMLUnsafe, clones of clonable roots) can sit on any host in an
-// added subtree, and no mutation reports them. The parser adds elements before their children, so
-// its nodes skip the walk.
+// added subtree, and no mutation reports them.
 function checkHostsIn(element: Element): void {
   checkHost(element);
   if (element.firstElementChild === null) return;
@@ -606,6 +605,7 @@ const mutationObserver = new MutationObserver((records) => {
   for (const element of parserOpen) askOpen(element);
   let last: Node | null = null;
   let foreign = false;
+  const addedElements: Element[] = [];
   for (const record of records) {
     if (record.type === "childList") {
       foreign = true;
@@ -617,7 +617,7 @@ const mutationObserver = new MutationObserver((records) => {
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
         if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, covered);
-        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHostsIn(node as Element);
+        if (tracking && node.nodeType === Node.ELEMENT_NODE) addedElements.push(node as Element);
         if (inDocument) last = node;
       }
       for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
@@ -639,6 +639,8 @@ const mutationObserver = new MutationObserver((records) => {
       }
     }
   }
+  // When a batch is read, its elements already hold the children added after them in the same batch.
+  for (const element of subtreeTops(addedElements)) checkHostsIn(element);
   if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
   // Style read in this frame's classification may be stale once the page has changed the DOM.
   if (foreign) freshlyRead.clear();

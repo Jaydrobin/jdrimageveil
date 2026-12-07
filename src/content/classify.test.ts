@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, OFF, PENDING, cssBoxSize, pickPreview, sameMode, sameStyle, sheetFirst, styleFor, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, OFF, PENDING, cssBoxSize, pickPreview, sameMode, sameStyle, sheetFirst, styleFor, subtreeTops, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
 import hidingCss from "./content.css?raw";
 
 describe("classify", () => {
@@ -123,6 +123,30 @@ describe("canHostShadow", () => {
 
   it.each(["img", "video", "svg", "a", "template", "input", "picture", "h7", ""])("%s cannot host a root", (name) => {
     expect(canHostShadow(name)).toBe(false);
+  });
+});
+
+describe("subtreeTops", () => {
+  interface Node {
+    name: string;
+    parentElement: Node | null;
+  }
+  const node = (name: string, parentElement: Node | null = null): Node => ({ name, parentElement });
+
+  it("keeps the added elements whose parent was not added with them, once each", () => {
+    const page = node("body");
+    const a = node("a", page);
+    const b = node("b", a);
+    const c = node("c", b);
+    const d = node("d", page);
+    const loose = node("loose");
+    const names = (nodes: Node[]) => nodes.map((each) => each.name);
+    // The parser reports a parent before its children, all in one batch.
+    expect(names(subtreeTops([a, b, c, d]))).toEqual(["a", "d"]);
+    expect(names(subtreeTops([c, b, a]))).toEqual(["a"]);
+    expect(names(subtreeTops([b, d, b, loose]))).toEqual(["b", "d", "loose"]);
+    // A child of an element that was there before is its own top.
+    expect(names(subtreeTops([c]))).toEqual(["c"]);
   });
 });
 
