@@ -40,3 +40,17 @@ export function hidingTopUrl(frame: FrameLike): string | null {
     return null;
   }
 }
+
+// Built-in elements attachShadow accepts (DOM standard, "valid shadow host name"); the parser
+// attaches a declarative root only where attachShadow would succeed. Custom element names have a hyphen.
+const BUILTIN_HOSTS = new Set(["article", "aside", "blockquote", "body", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "main", "nav", "p", "section", "span"]);
+
+export function canHostShadow(localName: string): boolean {
+  return localName.includes("-") || BUILTIN_HOSTS.has(localName);
+}
+
+// The list to assign so that sheet comes first, or null when sheet is already in it: moving it
+// would reorder the page's own sheets for nothing.
+export function sheetFirst<T>(list: readonly T[], sheet: T): T[] | null {
+  return list.includes(sheet) ? null : [sheet, ...list];
+}
