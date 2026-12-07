@@ -1,5 +1,7 @@
 // Measures main-thread long tasks while a page with many images loads, while many more are
-// appended, and (when the extension has a content script) while iconMaxPx changes.
+// appended, and (when the extension has a content script) while iconMaxPx changes; while the pointer
+// sweeps across the page in 60 steps without a key and with Alt held (with animation-frame intervals);
+// and, where the build has hiding styles, while the style goes brokenIcon -> blur -> solid -> brokenIcon.
 // Usage: node tools/repro/perf-hide.mjs <unpacked extension dir> [label] [images|shadow|backgrounds]
 // images: 3000 img and 20 video in the document; 1000 img appended.
 // shadow: 600 custom elements whose roots (half open, half closed) assign adoptedStyleSheets and hold
@@ -129,7 +131,14 @@ const base = `http://localhost:${server.address().port}`;
 
 // Injected by the script, not part of the app (guide: no measurement code in the app).
 const OBSERVE = () => {
-  window.__perf = { tasks: [], frames: [] };
+  window.__perf = { tasks: [], frames: [], raf: [] };
+  let last = 0;
+  const tick = (now) => {
+    if (last > 0) window.__perf.raf.push(now - last);
+    last = now;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
   new PerformanceObserver((list) => list.getEntries().forEach((e) => window.__perf.tasks.push(e.duration))).observe({ type: "longtask", buffered: true });
   new PerformanceObserver((list) => list.getEntries().forEach((e) => window.__perf.frames.push(e.duration))).observe({ type: "long-animation-frame", buffered: true });
 };
@@ -150,16 +159,18 @@ context.on("page", (page) =>
   }),
 );
 
-const results = { load: [], append: [], toggle: [], setting: [] };
+const results = { load: [], append: [], toggle: [], setting: [], style: [], sweep: [], sweepAlt: [] };
+const percentile = (values, p) => (values.length === 0 ? 0 : [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))]);
 const record = (name, perf) => {
   const step = { longest: Math.max(0, ...perf.tasks), over50: perf.tasks.filter((d) => d > 50).length, loaf: Math.max(0, ...perf.frames) };
+  if (name.startsWith("sweep")) Object.assign(step, { rafP95: percentile(perf.raf, 0.95), rafMax: Math.max(0, ...perf.raf) });
   results[name].push(step);
   console.error(`${label}: ${name} ${JSON.stringify(step)}`);
 };
 const settled = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const takePerf = (page) =>
   page.evaluate(() => {
-    const perf = { tasks: window.__perf.tasks.splice(0), frames: window.__perf.frames.splice(0) };
+    const perf = { tasks: window.__perf.tasks.splice(0), frames: window.__perf.frames.splice(0), raf: window.__perf.raf.splice(0) };
     return perf;
   });
 
@@ -170,6 +181,7 @@ try {
   const scripts = await worker.evaluate(() => (chrome.runtime.getManifest().content_scripts ?? []).map((entry) => entry.world ?? "ISOLATED"));
   const hasContentScript = (kind === "shadow" ? scripts.includes("MAIN") : scripts.length > 0) && (scenario.hides?.(extension) ?? true);
   const released = (scenario.released ?? ((element) => element.hasAttribute("data-imageveil-shown"))).toString();
+  const hasStyles = hasContentScript && readFileSync(`${extension}/content.css`, "utf8").includes("data-imageveil-style");
   const page = await context.newPage();
   for (let run = 0; run < REPEAT; run++) {
     console.error(`${label}: repetition ${run + 1}/${REPEAT}`);
@@ -199,8 +211,8 @@ try {
       record("toggle", await takePerf(page));
     }
 
+    const maxPx = run % 2 ? 48 : 16;
     if (hasContentScript) {
-      const maxPx = run % 2 ? 48 : 16;
       await worker.evaluate((limit) => chrome.storage.local.set({ imageVeil: { schemaVersion: 1, revision: Date.now(), settings: { iconMaxPx: limit }, exceptions: [] } }), maxPx);
       await page.waitForFunction(
         ([source, test, limit]) => new Function(`return (${test})`)()(new Function(`return (${source})()`)()) === limit >= 24,
@@ -208,6 +220,26 @@ try {
       );
       await settled(page);
       record("setting", await takePerf(page));
+    }
+
+    if (hasStyles) {
+      for (const [style, attribute] of [["blur", "blur"], ["solid", "solid"], ["brokenIcon", null]]) {
+        await worker.evaluate(([value, limit]) => chrome.storage.local.set({ imageVeil: { schemaVersion: 1, revision: Date.now(), settings: { style: value, iconMaxPx: limit }, exceptions: [] } }), [style, maxPx]);
+        await page.waitForFunction((want) => document.documentElement.getAttribute("data-imageveil-style") === want, attribute);
+        await settled(page);
+      }
+      record("style", await takePerf(page));
+    }
+
+    for (const [name, key] of [["sweep", null], ["sweepAlt", "Alt"]]) {
+      await page.mouse.move(10, 10);
+      await settled(page);
+      await takePerf(page);
+      if (key) await page.keyboard.down(key);
+      await page.mouse.move(1270, 790, { steps: 60 });
+      if (key) await page.keyboard.up(key);
+      await settled(page);
+      record(name, await takePerf(page));
     }
   }
 } finally {
@@ -221,7 +253,12 @@ const summary = Object.fromEntries(
     .filter(([, runs]) => runs.length > 0)
     .map(([name, runs]) => [
       name,
-      { longestTaskMs: Math.round(Math.max(...runs.map((r) => r.longest))), tasksOver50: runs.reduce((n, r) => n + r.over50, 0), longestLoafMs: Math.round(Math.max(...runs.map((r) => r.loaf))) },
+      {
+        longestTaskMs: Math.round(Math.max(...runs.map((r) => r.longest))),
+        tasksOver50: runs.reduce((n, r) => n + r.over50, 0),
+        longestLoafMs: Math.round(Math.max(...runs.map((r) => r.loaf))),
+        ...(name.startsWith("sweep") ? { rafP95Ms: Math.round(Math.max(...runs.map((r) => r.rafP95))), rafMaxMs: Math.round(Math.max(...runs.map((r) => r.rafMax))) } : {}),
+      },
     ]),
 );
 console.log(JSON.stringify({ label, kind, repetitions: REPEAT, ...summary }, null, 2));
