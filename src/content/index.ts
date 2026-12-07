@@ -38,17 +38,23 @@ function observing(): boolean {
 
 // Runs after layout and before paint, so an element that grew past the limit is hidden before a
 // frame shows it large. Created before any page script: page observers created later run after it.
+// contentRect leaves out CSS zoom on the element and its ancestors, so it is scaled back to the
+// size actually painted (currentCSSZoom is missing before Chrome 128). Elements are observed by
+// their device-pixel box, which zoom changes, so a later zoom change is reported too.
 const resizeObserver = new ResizeObserver((entries) => {
   if (mode.kind !== "on") return;
   for (const entry of entries) {
-    setShown(entry.target, classify(entry.contentRect.width, entry.contentRect.height, mode.maxPx));
+    const zoom = (entry.target as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+    setShown(entry.target, classify(entry.contentRect.width * zoom, entry.contentRect.height * zoom, mode.maxPx));
   }
 });
+
+const OBSERVE_BOX: ResizeObserverOptions = { box: "device-pixel-content-box" };
 
 function added(element: Element): void {
   // A marker copied by cloneNode or HTML text is not a release.
   syncMarker(element);
-  if (observing()) resizeObserver.observe(element);
+  if (observing()) resizeObserver.observe(element, OBSERVE_BOX);
 }
 
 function forEachReleasable(node: Node, callback: (element: Element) => void): void {
@@ -72,6 +78,8 @@ const mutationObserver = new MutationObserver((records) => {
   }
 });
 mutationObserver.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: [SHOWN, OFF_ATTR] });
+// The html element can carry the off attribute in the page's markup, which no mutation reports.
+syncRoot();
 
 function setMode(next: Mode): void {
   if (sameMode(mode, next)) return;
@@ -82,7 +90,7 @@ function setMode(next: Mode): void {
   resizeObserver.disconnect();
   shown = new WeakSet();
   for (const element of document.querySelectorAll(`[${SHOWN}]`)) element.removeAttribute(SHOWN);
-  if (observing()) for (const element of document.querySelectorAll(RELEASABLE)) resizeObserver.observe(element);
+  if (observing()) for (const element of document.querySelectorAll(RELEASABLE)) resizeObserver.observe(element, OBSERVE_BOX);
 }
 
 const topUrl = hidingTopUrl(window);

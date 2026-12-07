@@ -93,5 +93,5 @@ Values still marked (TBD) are filled by the first task that needs them.
 - Location of reproduction and measurement tools: tools/repro/ (outside src/, so never part of the build)
 - Performance standard of this repository: none yet; the web-screen defaults in "Performance measurement" apply.
 - Time budget for all fast tests: 20 seconds in total.
-- Time limits (one fast test, one slow-test scenario): 5 seconds per fast test (`testTimeout` in vitest.config.ts); 20 seconds per slow-test scenario (`testTimeout` in vitest.slow.config.ts) and 10 seconds per step (tests/browser/harness.ts).
+- Time limits (one fast test, one slow-test scenario): 5 seconds per fast test (`testTimeout` in vitest.config.ts); 20 seconds per slow-test scenario (`testTimeout` in vitest.slow.config.ts) 10 seconds per step (tests/browser/harness.ts) and 60 seconds for starting the browser (`hookTimeout`).
 - Fix cap (attempts and total): 3 attempts, 20 runs and 40 minutes in total.

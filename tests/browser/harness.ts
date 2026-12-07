@@ -76,6 +76,15 @@ export async function launch(): Promise<Browser> {
   };
 }
 
+// Called when a scenario fails: what was on screen when the failing step stopped.
+export async function recordState(browser: Browser, name: string): Promise<void> {
+  const shots = env("IMAGE_VEIL_SHOTS");
+  for (const [index, page] of browser.context.pages().entries()) {
+    console.error(`state after failure in "${name}": page ${index} at ${page.url()}; dialogs: ${browser.dialogs.join(" | ") || "none"}`);
+    if (shots) await saveShot(shots, `failed-${name.replace(/\W+/g, "-")}-${index}`, await page.screenshot());
+  }
+}
+
 export type Scope = Page | Frame;
 
 export async function waitShown(scope: Scope, id: string, shown: boolean): Promise<void> {

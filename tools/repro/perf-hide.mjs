@@ -53,10 +53,19 @@ const context = await chromium.launchPersistentContext("", {
 });
 context.setDefaultTimeout(60_000);
 await context.addInitScript(OBSERVE);
+context.on("page", (page) =>
+  page.on("dialog", (dialog) => {
+    console.error(`dialog: ${dialog.type()}: ${dialog.message()}`);
+    void dialog.dismiss();
+  }),
+);
 
 const results = { load: [], append: [], setting: [] };
-const record = (name, perf) =>
-  results[name].push({ longest: Math.max(0, ...perf.tasks), over50: perf.tasks.filter((d) => d > 50).length, loaf: Math.max(0, ...perf.frames) });
+const record = (name, perf) => {
+  const step = { longest: Math.max(0, ...perf.tasks), over50: perf.tasks.filter((d) => d > 50).length, loaf: Math.max(0, ...perf.frames) };
+  results[name].push(step);
+  console.error(`${label}: ${name} ${JSON.stringify(step)}`);
+};
 const settled = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 const takePerf = (page) =>
   page.evaluate(() => {
@@ -109,7 +118,8 @@ try {
     }
   }
 } finally {
-  await context.close();
+  // Close once, give it a few seconds, then end the process.
+  await Promise.race([context.close(), new Promise((done) => setTimeout(done, 5_000).unref())]);
   server.close();
 }
 
@@ -122,3 +132,4 @@ const summary = Object.fromEntries(
     ]),
 );
 console.log(JSON.stringify({ label, repetitions: REPEAT, ...summary }, null, 2));
+process.exit(0);

@@ -93,5 +93,5 @@
 - 재현·측정 도구의 자리: tools/repro/ (src/ 밖이므로 빌드에 들어가지 않는다)
 - 이 저장소의 성능 기준: 아직 없다. "성능 측정" 절의 웹 화면 기본값을 쓴다.
 - 빠른 시험 전체의 시간 예산: 모두 합쳐 20초.
-- 시간 제한(빠른 시험 하나, 느린 시험 시나리오 하나): 빠른 시험 하나에 5초(vitest.config.ts의 `testTimeout`), 느린 시험 시나리오 하나에 20초(vitest.slow.config.ts의 `testTimeout`), 단계 하나에 10초(tests/browser/harness.ts).
+- 시간 제한(빠른 시험 하나, 느린 시험 시나리오 하나): 빠른 시험 하나에 5초(vitest.config.ts의 `testTimeout`), 느린 시험 시나리오 하나에 20초(vitest.slow.config.ts의 `testTimeout`), 단계 하나에 10초(tests/browser/harness.ts), 브라우저 시작에 60초(`hookTimeout`).
 - 고치기 상한(시도 수·총량): 시도 3번, 총량 20판·40분.

@@ -17,7 +17,7 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
   probe.remove();
   const ro = new ResizeObserver((entries) => {
     for (const e of entries) {
-      const t = e.target, w = e.contentRect.width, h = e.contentRect.height;
+      const t = e.target, zoom = t.currentCSSZoom ?? 1, w = e.contentRect.width * zoom, h = e.contentRect.height * zoom;
       __iv.seen[t.id] = w + "x" + h;
       if (!__iv.check) continue;
       const small = t.tagName !== "VIDEO" && w > 0 && h > 0 && w <= __iv.limit && h <= __iv.limit;
@@ -29,8 +29,8 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
   new MutationObserver((records) => {
     for (const r of records) for (const n of r.addedNodes) {
       if (n.nodeType !== 1) continue;
-      if (n.matches(sel)) ro.observe(n);
-      n.querySelectorAll(sel).forEach((x) => ro.observe(x));
+      if (n.matches(sel)) ro.observe(n, { box: "device-pixel-content-box" });
+      n.querySelectorAll(sel).forEach((x) => ro.observe(x, { box: "device-pixel-content-box" }));
     }
   }).observe(document, { childList: true, subtree: true });
 })();
@@ -38,9 +38,9 @@ window.__iv = { first: null, violations: [], seen: {}, limit: 48, check: !new UR
 
 const img = (id: string, w: number, h: number, extra = "") => `<img id="${id}" src="/img?w=${w}&h=${h}" ${extra}>`;
 
-function page(head: string, body: string, dark = false): string {
+function page(head: string, body: string, dark = false, htmlAttributes = ""): string {
   const colors = dark ? "background:#121212;color:#ddd" : "background:#fff;color:#222";
-  return `<!doctype html><html><head>${INDICATOR}${head}<style>body{margin:16px;font:14px sans-serif;${colors}} img,video,input{margin:4px;vertical-align:top}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html${htmlAttributes}><head>${INDICATOR}${head}<style>body{margin:16px;font:14px sans-serif;${colors}} img,video,input{margin:4px;vertical-align:top}</style></head><body>${body}</body></html>`;
 }
 
 const STREAM = `<script>
@@ -86,6 +86,9 @@ const PAGES: Record<string, PageBuilder> = {
       `<style>#vb { object-view-box: xywh(0 0 80px 80px); }</style>`,
       `<p><img id="vb" src="/img?w=40&h=40"></p>`,
     ),
+  // The page's own markup carries the off attribute before any script runs.
+  forgedoff: () => page("", `<p>${img("big", 120, 90)}</p>`, false, " data-imageveil-off"),
+  zoom: () => page("", `<div style="zoom: 5">${img("zoomed", 40, 40, 'style="width:40px;height:40px"')}</div>`),
   frames: (_q, port) =>
     page(
       "",

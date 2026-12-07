@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import {
   boxOf,
   indicator,
   isHidden,
   launch,
+  recordState,
   OFF_ATTR,
   redPixels,
   setIndicator,
@@ -34,6 +35,10 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await browser.reset();
+});
+
+afterEach(async ({ task }) => {
+  if (task.result?.state === "fail") await recordState(browser, task.name);
 });
 
 const KINDS = ["#img", "#pic", "#input", "#poster", "#stream"];
@@ -134,6 +139,23 @@ describe("hide first", () => {
     expect(hiddenSize).toBe(shownSize);
   });
 
+  it("removes an off attribute the page's own markup carries, before settings arrive", async () => {
+    const page = await openPage("/page/forgedoff");
+    expect((await indicator(page)).first).toEqual({ hidden: true, shown: false });
+  });
+
+  it("counts CSS zoom in the rendered size", async () => {
+    const page = await openPage("/page/zoom");
+    await settle(page);
+    expect(await isHidden(page, "#zoomed")).toBe(true);
+    expect((await indicator(page)).violations).toEqual([]);
+
+    await page.evaluate(() => ((document.getElementById("zoomed")!.parentElement as HTMLElement).style.zoom = "1"));
+    await waitShown(page, "zoomed", true);
+    await page.evaluate(() => ((document.getElementById("zoomed")!.parentElement as HTMLElement).style.zoom = "5"));
+    await waitShown(page, "zoomed", false);
+  });
+
   it("shows every image when hiding is globally off and hides them when it is on again", async () => {
     const page = await openPage("/page/kinds");
     await waitShown(page, "icon", true);
@@ -147,6 +169,7 @@ describe("hide first", () => {
     await waitOff(page, true);
     await expect.poll(async () => (await redPixels(browser, page, boxes)).every((red) => red > 0)).toBe(true);
     expect(await page.locator(`[${SHOWN}]`).count()).toBe(0);
+    for (const selector of KINDS) expect(await page.locator(selector).evaluate((element) => getComputedStyle(element).backgroundImage), selector).toBe("none");
 
     await setIndicator(page, 48, true);
     await browser.writeSettings({ enabled: true });

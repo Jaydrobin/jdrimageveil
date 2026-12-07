@@ -43,11 +43,11 @@ The content script runs in all frames (`all_frames`, `match_origin_as_fallback`)
 
 ## Size rule
 
-- An element is released when the global switch is on, `iconExemption` is on, and its content box, as ResizeObserver reports it (`contentRect`, CSS px), has width and height both greater than 0 and both at most `iconMaxPx`. Every other element stays hidden: a 0x0 element shows nothing, and it is classified again when it gets a size.
+- An element is released when the global switch is on, `iconExemption` is on, and its content box as painted, in CSS px, has width and height both greater than 0 and both at most `iconMaxPx`. The painted size is ResizeObserver's `contentRect` times the element's effective CSS zoom (`currentCSSZoom`), because `contentRect` leaves zoom out; elements are observed by their device-pixel box, which zoom changes, so a later zoom change on an ancestor is reported too. Every other element stays hidden: a 0x0 element shows nothing, and it is classified again when it gets a size.
 - The rendered size decides, not the image file's natural size: a small file stretched large stays hidden, and an icon served at 2x or 3x for sharp screens is released.
 - Both sides count, so a thin banner (600x30 under the default 48) stays hidden. `iconMaxPx` keeps its stored meaning of one CSS px value; the schema does not change.
 - Logos larger than the limit stay hidden. No rule besides element type and size exists (D-011).
-- Known limit: transforms are not part of the layout size, so an icon scaled up with `transform: scale()` stays released.
+- Known limits: transforms are not part of the layout size, so an icon scaled up with `transform: scale()` stays released; Chrome before 128 has no `currentCSSZoom`, so there an icon enlarged with CSS zoom stays released.
 
 ## Hiding mechanism
 
@@ -67,7 +67,7 @@ One stylesheet, src/content/content.css, declared in the manifest at document_st
 }
 ```
 
-- The image pixels move out of the element's box and are clipped; the element keeps its layout size, its place in links and buttons, and its click target, and the icon paints as its background. The rule touches only properties that leave the box size alone (object-view-box, for one, changes an image's intrinsic size and is left to the page), so hiding and releasing never change layout; this keeps ResizeObserver from looping and must hold for every later change to the rule.
+- The image pixels move out of the element's box and are clipped; the element keeps its layout size, its place in links and buttons, and its click target, and the icon paints as its background. The rule touches only properties that leave the box size alone (object-view-box, for one, changes an image's intrinsic size and is left to the page), so hiding and releasing never change layout, apart from a size transition the page has running, which hiding ends at its final size; this keeps ResizeObserver from looping and must hold for every later change to the rule.
 - The rule lives in the cascade layer `imageveil`, the first layer of every page because the stylesheet is injected before any page style, so page `!important` rules, layered or not, cannot override it. Only an inline `style="… !important"` on the element itself can (see "Gaps").
 - `transition-property: none` keeps a page transition such as `img { transition: all 1s }` from sliding a growing image out of the box over time instead of hiding it at once.
 - The broken-image icon is an own drawing: a picture frame torn in two, a sun and hills, stroked in `#8c8c8c`, on a translucent neutral gray. Translucent gray reads as a light box on light pages and a dark box on dark pages, so it draws no attention on either. The icon is at most 32 px square and shrinks with boxes smaller than that, keeping its aspect ratio.
@@ -78,7 +78,7 @@ One stylesheet, src/content/content.css, declared in the manifest at document_st
 
 src/content/index.ts, bundled as one classic script (content.js), runs at document_start:
 
-1. Create the one MutationObserver and the one ResizeObserver at once, before any page script runs. They are never recreated: a page ResizeObserver created later runs after ours in the same rendering step, which the slow tests rely on.
+1. Create the one MutationObserver and the one ResizeObserver at once, before any page script runs, and remove an off attribute the html element carries from the page's own markup, which no mutation reports. They are never recreated: a page ResizeObserver created later runs after ours in the same rendering step, which the slow tests rely on.
 2. Frame check (above). A frame that must not hide takes the mode `off` for good and never subscribes to settings; the MutationObserver still keeps its off attribute in place.
 3. Subscribe with `defaultStore().watch(listener)`. Until the first snapshot the mode is pending: everything stays hidden and nothing is released. If the first read fails, the gate delivers nothing until the next change, so the page stays hidden (D-008).
 4. Each snapshot maps to a mode: `off` when `enabled` is false or `compileExceptions(snapshot.exceptions).matches(topUrl)`; otherwise `on` with a limit, or `on` with no limit when `iconExemption` is false. Snapshots from damaged or newer data come as defaults from the gate: hiding on, icons released at 48.
@@ -117,6 +117,9 @@ No host_permissions: declared content scripts do not need them, and the install 
 - object, embed, svg `<image>` and CSS `content: url()` images stay visible.
 - On pages whose CSP forbids `data:` images, the hidden box has no icon.
 - Exception sites and the globally-off state show the icon for the moment before the settings arrive.
+- A page can still override the rule on purpose: by declaring its own `@layer imageveil` (layers with one name merge, so its more specific rules win there), by an `object-view-box` origin that moves the pixels back by 100000 px, or with an image over 100000 px in natural size (for example a `srcset` density far below 1x).
+- Video in Picture-in-Picture shows its frames, since page styles do not reach that window; dragging a hidden img can show the real image as the drag preview.
+- A page transition on released elements (`img { transition: all .3s }`) slides the image in from the offset when it is released or hiding turns off.
 
 ## Slow tests
 
@@ -133,7 +136,7 @@ The browser test tool is Playwright (`playwright`, exact-pinned 1.63.0, a dev de
 Deterministic indicators for "a large image is never shown, not even for a frame":
 
 - At the first script in the head of a test page, a new img already computes with the hiding rule and no release has happened.
-- The test page creates its own ResizeObserver; every callback, which runs after ours and before paint, records any observed element whose content box exceeds the limit and is not hidden in computed style, or carries the release marker. The log must stay empty through loading, growth, setting changes and marker tampering.
+- The test page creates its own ResizeObserver; every callback, which runs after ours and before paint, records any observed element whose content box exceeds the limit and is not hidden in computed style, or carries the release marker. The log must stay empty through loading and growth. Setting changes and marker tampering change no size, so the indicator does not run for them: their scenarios check the state they end in, and a forged marker is checked in the microtask right after it.
 
 Scenarios:
 
@@ -146,6 +149,8 @@ Scenarios:
 7. Damaged stored value: defaults apply (hidden, icons released).
 8. An img created by the first head script computes as hidden and unreleased; marker tampering by the page is undone before paint; `document.open()` keeps hiding and the off state.
 9. An img whose intrinsic size the page sets with object-view-box has the same size hidden and shown, and stays hidden.
+10. An off attribute in the page's own html markup is removed before the first page script.
+11. A 40 px img under an ancestor with `zoom: 5` stays hidden; with zoom 1 it is released, and zoom 5 again hides it.
 
 Read failure cannot be produced in a real browser without test hooks in the app, so "nothing delivered stays hidden" is covered by the gate's unit test (task 1) and by the pending mode unit test here.
 
@@ -169,7 +174,7 @@ Completion criteria and why this scope:
 
 ## Baseline values this task fills
 
-- verification-scope guide: default width and theme for screen checks 1280x800 light; pixel comparison tool: Playwright screenshots decoded in a page canvas (tests/browser/harness.ts), counting pixels by color for now; slow-test scenario limit 20 seconds and step limit 10 seconds; fix cap 3 attempts, 20 runs and 40 minutes in total.
+- verification-scope guide: default width and theme for screen checks 1280x800 light; pixel comparison tool: Playwright screenshots decoded in a page canvas (tests/browser/harness.ts), counting pixels by color for now; slow-test scenario limit 20 seconds, step limit 10 seconds, browser startup limit 60 seconds; fix cap 3 attempts, 20 runs and 40 minutes in total.
 - browser-scripts guide: tool Playwright (`playwright` package) under Vitest; browser path `IMAGE_VEIL_CHROMIUM`, default Playwright's own Chromium (`npx playwright install chromium`; in a cloud container with preinstalled browsers, `PLAYWRIGHT_BROWSERS_PATH`); dialog search `rg -n "alert\(|confirm\(|prompt\(|showModal\(|<dialog" src` (none today).
 - AGENTS.md section 10: the two slow-test lines; section 11: the content-script path becomes src/content/. Korean translations in the same commits.
 
