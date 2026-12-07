@@ -17,7 +17,7 @@ const PREVIEW = "data-imageveil-preview";
 
 const topUrl = hidingTopUrl(window);
 let mode: Mode = PENDING;
-// Until the settings are read the html element has no style attribute: the static rule's icon.
+// Until the settings are read the html element has no data-imageveil-style: the static rule's icon.
 let look: StyleView = styleFor(DEFAULT_SETTINGS);
 let shown = new WeakSet<Element>();
 
