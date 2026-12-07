@@ -19,6 +19,7 @@ Sources: the API reference comments shipped in @types/chrome 0.3.10 (generated f
 | The "storage" permission is required for chrome.storage | @types/chrome reference text ("Permissions: storage") |
 | Web Locks taken in the service worker block the same lock name in an extension page, and do not block it in a web page | probe |
 | One set() call with several keys is applied atomically | assumption (the single change event suggests it) |
+| Change events reach each context in the order the writes happened, but a get() can return before the events of writes it already reflects | assumption |
 | storage.local is deleted when the extension is removed, and clearing cookies, cache or site data of websites does not touch it | assumption; the roadmap accepts loss on removal or profile reset because the backup file restores it |
 | Chrome's URL parser differs from Node's on a few hosts: Chrome encodes `*` as `%2A`, and accepts `xn--` and `xn--a.com` where Node throws | probe in both |
 
@@ -128,13 +129,15 @@ Writing:
 - Only extension contexts write (popup, options page, service worker). A call from any other context (a content script runs with the page's origin) has no lock manager and fails with `not-extension-context`.
 - Every write runs inside the Web Lock `imageVeil.storage`, held across get, change and set, so writes from the popup, the options page, two windows and the service worker run one after another and never lose each other's changes. Content scripts only read, so the page-origin scope of their locks does not matter.
 - Inside the lock the gate reads the stored value, applies the operation to the latest data, validates the result, writes it with revision +1, and returns the new snapshot.
-- `updateSettings`, `addException` and `removeException` apply to the latest data, so a stale screen cannot overwrite a field it did not change. `addException` of an entry already present and `removeException` of an absent entry write nothing.
+- `updateSettings`, `addException` and `removeException` apply to the latest data, so a stale screen cannot overwrite a field it did not change. A patch that changes no value, `addException` of an entry already present and `removeException` of an absent entry write nothing.
 - `replace` (for import in task 6) writes whole data only if the stored revision equals `expectedRevision`; otherwise it fails with `stale-revision` and writes nothing.
 - An invalid patch value fails with `invalid-value`; an add past 1000 entries fails with `too-many-exceptions`; a quota failure is passed on as `write-failed`. A failed write changes nothing.
 
 Watching:
 
-- `watch` subscribes to onChanged first, then reads, and calls the listener with the initial snapshot and with every later change of `imageVeil`, removal of the key included (delivered as defaults). Change events arrive in the order the writes happened, so every event is delivered; the initial read is delivered only if no event came first, so a slow initial read cannot replace a newer change.
+- `watch` subscribes to onChanged first, then reads, and calls the listener with the initial snapshot and with every later change of `imageVeil`, removal of the key included (delivered as defaults).
+- A snapshot whose revision is not higher than the last one delivered is dropped, so a change event that arrives after a read already reflecting it cannot bring older data back. Snapshots that fall back to defaults (`empty`, `unreadable`, `newer`) carry no revision: they are always delivered and restart the comparison, since the next valid write starts again from revision 1.
+- The initial read is delivered only if no change event came first, so a slow read cannot replace a newer change even when it carries no revision.
 - If the initial read fails, the listener gets nothing until the next change and the error goes to the console; callers keep hiding on, their state before any snapshot (D-008).
 - Changes to other keys and other storage areas are ignored. The returned function unsubscribes.
 
@@ -146,7 +149,7 @@ Watching:
 - Tests next to each file (`*.test.ts`).
 - tests/fakes/chrome-storage.ts: in-memory storage area (values copied through JSON as Chrome serializes them, atomic multi-key set, onChanged with oldValue and newValue) and an in-process lock manager. tsconfig.json includes tests/.
 - tests/fixtures/storage/schema-v1.json: synthetic schema version 1 data; later migrations must keep opening it.
-- tools/check_code.py: fails when `chrome.storage` or `navigator.locks` appear in src/ outside src/storage/. AGENTS.md section 12 gets one line naming that check, with its Korean translation.
+- tools/check_code.py: fails when `chrome.storage` or `navigator.locks` appear in src/ outside src/storage/, whether reached with `.`, `?.`, brackets or destructuring. AGENTS.md section 12 gets one line naming that check, with its Korean translation.
 
 src/manifest.json is not changed. The "storage" permission is added by task 2, the first caller. The bundle does not change either: no entry imports src/storage/ yet.
 
@@ -154,9 +157,9 @@ src/manifest.json is not changed. The "storage" permission is added by task 2, t
 
 Completion criteria and why this scope:
 
-- Unit tests, storage: empty storage gives defaults; each field with a wrong type and out of range falls back alone; damaged root values (string, array, null, missing or invalid schemaVersion) give `unreadable` and leave storage untouched; a newer schemaVersion gives `newer` and refuses every write; the schema-v1 fixture opens to the expected snapshot; each write raises the revision by one; two stores sharing one fake area and lock manager run concurrent `addException` and `updateSettings` calls and both changes survive; `replace` with a stale revision fails and writes nothing; a write outside an extension context fails; the first write after `unreadable` keeps the raw value; `watch` delivers the initial snapshot and changes, drops an older revision, ignores other keys, and stops after unsubscribing.
+- Unit tests, storage: empty storage gives defaults; each field with a wrong type and out of range falls back alone; damaged root values (string, array, null, missing or invalid schemaVersion) give `unreadable` and leave storage untouched; a newer schemaVersion gives `newer` and refuses every write; the schema-v1 fixture opens to the expected snapshot; each write raises the revision by one; two stores sharing one fake area and lock manager run concurrent `addException` and `updateSettings` calls and both changes survive; `replace` with a stale revision fails and writes nothing; a write outside an extension context fails; the first write after `unreadable` keeps the raw value; `watch` delivers the initial snapshot and changes, drops an initial read that a change overtook and late events the read already reflects, delivers a valid write after damaged data, ignores other keys, and stops after unsubscribing; `defaultStore` writes only where the page scheme is chrome-extension: and Web Locks exist.
 - Unit tests, matching: a boundary table covering `example.com` against `notexample.com`, `evil-example.com`, `example.com.evil.net`, case, trailing dot, ports, IPv4, IPv6, punycode and Unicode forms, `www.`, single-label hosts, empty values, broken URLs and non-http schemes, each row with an expected result, and one test that no row in the table matches where it should not.
-- Fast tests, `npm run typecheck`, `python3 tools/check_code.py` (plus a planted `chrome.storage` use outside src/storage/ in a copy outside the repository, to see the new check fail), `npm run build`.
+- Fast tests, `npm run typecheck`, `python3 tools/check_code.py` (plus planted `chrome.storage` and `navigator.locks` uses in each access form outside src/storage/, in a copy outside the repository, to see the new check fail), `npm run build`.
 - Rollback: main before this task has no code that reads storage (`git grep chrome.storage origin/main -- src` finds nothing), so data this branch writes is ignored and kept. A later build's data that this build meets is covered by the `newer` test. `dist/` built from this branch is compared with `dist/` built from main to show no runtime change ships.
 - Not checked: screens and performance (no UI and no runtime caller; matching is a set lookup per host label). Cross-context locking and content-script onChanged in a real extension rest on the probe above; task 2 and task 5 exercise them in their local checks.
 - Expected checking time: about 10 minutes.

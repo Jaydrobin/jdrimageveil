@@ -15,6 +15,7 @@ export class FakeStorageArea implements StorageAreaLike {
   private readonly listeners = new Set<ChangeListener>();
   private readonly pendingGets: (() => void)[] = [];
   private holdGets = false;
+  private heldEvents: StorageChanges[] | undefined;
   setCalls = 0;
   failNextSet: Error | undefined;
 
@@ -63,10 +64,13 @@ export class FakeStorageArea implements StorageAreaLike {
   }
 
   emit(changes: StorageChanges, areaName = this.areaName): void {
+    if (this.heldEvents && areaName === this.areaName) {
+      this.heldEvents.push(changes);
+      return;
+    }
     for (const listener of [...this.listeners]) listener(changes, areaName);
   }
 
-  // Holds every get() until releaseGets(), to order a read after a change event.
   pauseGets(): void {
     this.holdGets = true;
   }
@@ -74,6 +78,18 @@ export class FakeStorageArea implements StorageAreaLike {
   releaseGets(): void {
     this.holdGets = false;
     for (const resolve of this.pendingGets.splice(0)) resolve();
+  }
+
+  // Chrome answers get() and delivers change events over separate channels, so a get can
+  // already reflect writes whose events have not arrived yet.
+  pauseEvents(): void {
+    this.heldEvents = [];
+  }
+
+  releaseEvents(): void {
+    const held = this.heldEvents ?? [];
+    this.heldEvents = undefined;
+    for (const changes of held) this.emit(changes);
   }
 }
 

@@ -67,6 +67,8 @@ export interface Store {
 
 export const LOCK_NAME = "imageVeil.storage";
 
+const REVISIONLESS: ReadonlySet<Snapshot["status"]> = new Set(["empty", "unreadable", "newer"]);
+
 type Change = { settings: Settings; exceptions: string[] } | null;
 
 export function createStore(deps: StoreDeps): Store {
@@ -103,18 +105,30 @@ export function createStore(deps: StoreDeps): Store {
 
   function watch(listener: (snapshot: Snapshot) => void): () => void {
     let active = true;
+    // A get() can already reflect writes whose change events arrive after it, so anything not
+    // newer than what was delivered is stale. Snapshots that fall back to defaults carry no
+    // revision and restart the count, since the next valid write starts again from 1.
+    let lastRevision = -1;
+    const deliver = (snapshot: Snapshot) => {
+      if (!active) return;
+      if (REVISIONLESS.has(snapshot.status)) lastRevision = -1;
+      else if (snapshot.revision <= lastRevision) return;
+      else lastRevision = snapshot.revision;
+      listener(snapshot);
+    };
     let changeSeen = false;
     const onChange = (changes: StorageChanges, areaName: string) => {
       const change = changes[STORAGE_KEY];
-      if (!active || areaName !== deps.areaName || change === undefined) return;
+      if (areaName !== deps.areaName || change === undefined) return;
       changeSeen = true;
-      listener("newValue" in change ? readStored(change.newValue) : defaultSnapshot("empty"));
+      deliver("newValue" in change ? readStored(change.newValue) : defaultSnapshot("empty"));
     };
     deps.onChanged.addListener(onChange);
     read().then(
       (snapshot) => {
-        // Change events arrive in write order; one that came first is at least as new as this read.
-        if (active && !changeSeen) listener(snapshot);
+        // A change event that came first is at least as new as this read, even when the read
+        // carries no revision to compare.
+        if (!changeSeen) deliver(snapshot);
       },
       (error: unknown) => console.error("Image Veil: reading settings failed", error),
     );
@@ -132,6 +146,8 @@ export function createStore(deps: StoreDeps): Store {
       return write((current) => {
         const settings = applySettingsPatch(current.settings, patch);
         if (typeof settings === "string") throw new StorageError(settings);
+        const unchanged = (Object.keys(settings) as (keyof Settings)[]).every((key) => settings[key] === current.settings[key]);
+        if (unchanged) return null;
         return { settings, exceptions: current.exceptions };
       });
     },

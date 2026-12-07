@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeLockManager, FakeStorageArea, settled } from "../../tests/fakes/chrome-storage";
 import schemaV1 from "../../tests/fixtures/storage/schema-v1.json";
 import { DEFAULT_SETTINGS, MAX_EXCEPTIONS, STORAGE_KEY, UNREADABLE_KEY, type Snapshot } from "./schema";
-import { createStore, StorageError, type Store } from "./store";
+import { createStore, defaultStore, StorageError, type Store } from "./store";
 
 function setup(options: { extensionContext?: boolean } = {}) {
   const area = new FakeStorageArea();
@@ -91,6 +91,14 @@ describe("writes", () => {
     expect(await store.addException("EXAMPLE.com.")).toMatchObject({ revision: 1, exceptions: ["example.com"] });
     expect(await store.removeException("other.example.com")).toMatchObject({ revision: 1 });
     expect(area.setCalls).toBe(1);
+  });
+
+  it("writes nothing for a patch that changes no value", async () => {
+    const { area, store } = setup();
+    area.seed(STORAGE_KEY, schemaV1);
+    expect(await store.updateSettings({})).toMatchObject({ revision: 42 });
+    expect(await store.updateSettings({ blurPx: schemaV1.settings.blurPx, solidColor: schemaV1.settings.solidColor.toUpperCase() })).toMatchObject({ revision: 42 });
+    expect(area.setCalls).toBe(0);
   });
 
   it("refuses invalid values without writing", async () => {
@@ -251,6 +259,35 @@ describe("watch", () => {
     expect(watcher.received[0]?.exceptions).toEqual(["newer.example.com"]);
   });
 
+  it("drops late change events that the initial read already reflects", async () => {
+    const { area, make } = setup();
+    area.seed(STORAGE_KEY, schemaV1);
+    const popup = make();
+    area.pauseEvents();
+    await popup.addException("added.example.com");
+    await popup.removeException("added.example.com");
+    const watcher = collect(make(false));
+    await watcher.until(1);
+    area.releaseEvents();
+    await popup.updateSettings({ blurPx: 3 });
+    expect(watcher.received.map((s) => s.revision)).toEqual([44, 45]);
+    expect(watcher.received.every((s) => !s.exceptions.includes("added.example.com"))).toBe(true);
+  });
+
+  it("delivers a valid write after damaged data even with a lower revision", async () => {
+    const { area, store } = setup();
+    area.seed(STORAGE_KEY, schemaV1);
+    const watcher = collect(store);
+    await watcher.until(1);
+    await area.set({ [STORAGE_KEY]: "garbage" });
+    await store.addException("example.com");
+    expect(watcher.received.map((s) => [s.revision, s.status])).toEqual([
+      [42, "ok"],
+      [0, "unreadable"],
+      [1, "ok"],
+    ]);
+  });
+
   it("delivers removal of the key as defaults", async () => {
     const { area, store } = setup();
     area.seed(STORAGE_KEY, schemaV1);
@@ -309,5 +346,40 @@ describe("watch", () => {
     await store.addException("example.com");
     expect(watcher.received.map((s) => s.revision)).toEqual([1]);
     error.mockRestore();
+  });
+});
+
+describe("defaultStore", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubBrowser(protocol: string | undefined, withLocks = true) {
+    const area = new FakeStorageArea();
+    const locks = new FakeLockManager();
+    vi.stubGlobal("chrome", { storage: { local: area, onChanged: area.onChanged } });
+    vi.stubGlobal("location", protocol === undefined ? undefined : { protocol });
+    vi.stubGlobal("navigator", withLocks ? { locks: { request: (name: string, callback: (lock: unknown) => Promise<unknown>) => locks.request(name, () => callback({ name })) } } : {});
+    return area;
+  }
+
+  it("writes from extension pages and the service worker", async () => {
+    const area = stubBrowser("chrome-extension:");
+    expect(await defaultStore().addException("example.com")).toMatchObject({ revision: 1 });
+    expect(area.peek(STORAGE_KEY)).toMatchObject({ exceptions: ["example.com"] });
+  });
+
+  it.each([["https:"], ["http:"], ["file:"], [undefined]])("refuses writes where the page scheme is %s", async (protocol) => {
+    const area = stubBrowser(protocol);
+    const store = defaultStore();
+    expect(await code(store.addException("example.com"))).toBe("not-extension-context");
+    expect(area.setCalls).toBe(0);
+    area.seed(STORAGE_KEY, schemaV1);
+    expect((await store.read()).revision).toBe(42);
+  });
+
+  it("refuses writes when Web Locks are missing", async () => {
+    stubBrowser("chrome-extension:", false);
+    expect(await code(defaultStore().addException("example.com"))).toBe("not-extension-context");
   });
 });
