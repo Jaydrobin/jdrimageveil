@@ -10,6 +10,7 @@ const outdir = `${root}dist`;
 // IIFE inputs in one build (see D-005).
 const entryPoints = {
   background: `${root}src/background/index.ts`,
+  content: `${root}src/content/index.ts`,
 };
 
 await rm(outdir, { recursive: true, force: true });
@@ -24,4 +25,5 @@ await build({
   logLevel: "warning",
 });
 await cp(`${root}src/manifest.json`, `${outdir}/manifest.json`);
+await cp(`${root}src/content/content.css`, `${outdir}/content.css`);
 console.log(`build: ${Object.keys(entryPoints).join(", ")} -> dist/`);
