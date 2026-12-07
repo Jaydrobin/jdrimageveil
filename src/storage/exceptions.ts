@@ -122,3 +122,15 @@ export function compileExceptions(entries: readonly unknown[]): ExceptionMatcher
     },
   };
 }
+
+// The entries that make url an exception, in list order, by the same rules as compileExceptions.
+export function matchingExceptions(entries: readonly unknown[], url: string): string[] {
+  const host = hostOfHttpUrl(url);
+  if (host === null) return [];
+  return entries.filter((entry): entry is string => {
+    if (!isNormalizedExceptionEntry(entry)) return false;
+    if (!entry.startsWith(WILDCARD_PREFIX)) return entry === host;
+    const base = entry.slice(WILDCARD_PREFIX.length);
+    return !isIp(host) && (host === base || host.endsWith(`.${base}`));
+  });
+}

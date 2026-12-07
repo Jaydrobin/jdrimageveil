@@ -13,6 +13,7 @@ const entryPoints = {
   background: `${root}src/background/index.ts`,
   content: `${root}src/content/index.ts`,
   "content-main": `${root}src/content/main-world.ts`,
+  popup: `${root}src/popup/popup.ts`,
 };
 
 await rm(outdir, { recursive: true, force: true });
@@ -35,6 +36,9 @@ if (/\bchrome\s*\./.test(mainWorld)) throw new Error("content-main.js must not u
 const copies = {
   "manifest.json": "src/manifest.json",
   "content.css": "src/content/content.css",
+  "common.css": "src/ui/common.css",
+  "popup.html": "src/popup/popup.html",
+  "popup.css": "src/popup/popup.css",
   "icons/icon-16.png": "src/icons/icon-16.png",
   "icons/icon-32.png": "src/icons/icon-32.png",
   "icons/icon-48.png": "src/icons/icon-48.png",

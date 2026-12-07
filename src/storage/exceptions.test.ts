@@ -3,6 +3,7 @@ import {
   compileExceptions,
   exceptionEntryForUrl,
   isNormalizedExceptionEntry,
+  matchingExceptions,
   normalizeExceptionInput,
 } from "./exceptions";
 
@@ -193,5 +194,27 @@ describe("compileExceptions", () => {
   it("skips entries that are not normalized, so damage only loses matches", () => {
     const damaged = compileExceptions(["Example.com", "*.com", "*", "", " example.com", "example.com.", 42, null, { host: "example.com" }, "*.10.0.0.1"]);
     for (const [url] of table) expect(damaged.matches(url)).toBe(false);
+  });
+
+  it.each(table)("matchingExceptions agrees on %j", (url, expected) => {
+    expect(matchingExceptions(entries, url).length > 0).toBe(expected);
+  });
+});
+
+describe("matchingExceptions", () => {
+  const entries = ["*.example.com", "www.example.com", "*.www.example.com", "other.test", "192.168.0.10", "Example.org", 7];
+
+  it.each([
+    ["https://www.example.com/a", ["*.example.com", "www.example.com", "*.www.example.com"]],
+    ["https://example.com/", ["*.example.com"]],
+    ["https://a.b.example.com/", ["*.example.com"]],
+    ["https://notexample.com/", []],
+    ["http://192.168.0.10/", ["192.168.0.10"]],
+    ["https://example.org/", []],
+    ["file:///C:/x.html", []],
+    ["chrome://version/", []],
+    ["not a url", []],
+  ])("lists the entries that match %s in list order", (url, expected) => {
+    expect(matchingExceptions(entries, url)).toEqual(expected);
   });
 });

@@ -2,6 +2,7 @@ import { defaultStore } from "../storage/store";
 import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
 import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
+import { isWhereRequest, type WhereAnswer } from "../shared/messages";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
 
@@ -914,6 +915,14 @@ function setStyle(next: StyleView): void {
       writeBg(element, state.tokens);
     }
   }
+}
+
+// The popup and the service worker learn the tab's address from its top frame (D-041); the listener
+// lives in the isolated world, so the page cannot answer for it.
+if (window === window.top) {
+  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: WhereAnswer) => void) => {
+    if (isWhereRequest(message)) sendResponse({ url: location.href });
+  });
 }
 
 if (topUrl === null) {

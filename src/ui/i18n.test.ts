@@ -42,7 +42,8 @@ function hardCodedTextInHtml(html: string, keys: ReadonlySet<string>): string[] 
   }
   for (const tag of markup.match(/<[a-z][^>]*>/gi) ?? []) {
     for (const name of TEXT_ATTRIBUTES) {
-      if (new RegExp(String.raw`\s${name}\s*=`, "i").test(tag)) problems.push(`attribute ${name} in ${tag}`);
+      // An empty alt marks a decorative image and carries no text.
+      if (new RegExp(String.raw`\s${name}\s*=\s*"[^"]`, "i").test(tag)) problems.push(`attribute ${name} in ${tag}`);
     }
     if (/\stype\s*=\s*"(button|submit|reset)"/i.test(tag) && /\svalue\s*=/i.test(tag)) problems.push(`button value in ${tag}`);
     for (const [, key] of tag.matchAll(/\sdata-i18n\s*=\s*"([^"]*)"/g)) {
@@ -130,6 +131,7 @@ describe("no hard-coded text", () => {
   it("finds planted text in HTML", () => {
     expect(hardCodedTextInHtml("<p>Hello</p>", keys)).toHaveLength(1);
     expect(hardCodedTextInHtml('<button title="Open"></button>', keys)).toHaveLength(1);
+    expect(hardCodedTextInHtml('<img alt="" src="a.png">', keys)).toEqual([]);
     expect(hardCodedTextInHtml('<input type="submit" value="Go">', keys)).toHaveLength(1);
     expect(hardCodedTextInHtml('<p data-i18n="noSuchKey"></p>', keys)).toHaveLength(1);
     expect(hardCodedTextInHtml('<p data-i18n-attr="title:noSuchKey"></p>', keys)).toHaveLength(1);

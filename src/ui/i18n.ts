@@ -29,12 +29,17 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat(langTag()).format(value);
 }
 
+// Numbers are formatted for the list's language before they are substituted.
+export function text(value: { key: MessageKey; args: (string | number)[] }): string {
+  return msg(value.key, ...value.args.map((arg) => (typeof arg === "number" ? formatNumber(arg) : arg)));
+}
+
 export function plural(base: PluralKey, count: number): string {
   const category = new Intl.PluralRules(langTag()).select(count);
   const key = `${base}_${category}`;
   // Only the categories a list's language uses are keys; `other` is in every list.
-  const text = api.getMessage(key, [formatNumber(count)]);
-  return text !== "" ? text : api.getMessage(`${base}_other`, [formatNumber(count)]);
+  const found = api.getMessage(key, [formatNumber(count)]);
+  return found !== "" ? found : api.getMessage(`${base}_other`, [formatNumber(count)]);
 }
 
 // data-i18n="key" fills the text; data-i18n-attr="title:key;aria-label:key" fills attributes.
