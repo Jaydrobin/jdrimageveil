@@ -26,10 +26,9 @@ export interface PauseState {
   // Frames keep the state with the highest seq, so answers and notices may cross.
   seq: number;
 }
-// The service worker -> every frame of a tab, when its pause changes.
-export interface PauseNotice extends PauseState {
-  type: "pause";
-}
+// The service worker -> every frame of a tab, when its pause changes. A pause names its site (the
+// pauseSite of the address it was made for).
+export type PauseNotice = { type: "pause"; seq: number } & ({ paused: true; site: string } | { paused: false });
 // An extension page -> the service worker.
 export interface SetPause {
   type: "set-pause";
@@ -51,7 +50,7 @@ export function isPauseState(message: unknown): message is PauseState {
 }
 
 export function isPauseNotice(message: unknown): message is PauseNotice {
-  return hasType(message, "pause") && isPauseState(message);
+  return hasType(message, "pause") && isPauseState(message) && (message.paused === false || typeof message.site === "string");
 }
 
 export function isSetPause(message: unknown): message is SetPause {

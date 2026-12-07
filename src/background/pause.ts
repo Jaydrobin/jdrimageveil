@@ -16,9 +16,8 @@ export interface PauseService {
 }
 
 export function createPauseService(deps: PauseDeps): PauseService {
-  async function notify(tabId: number, state: PauseState): Promise<void> {
-    deps.showPaused(tabId, state.paused);
-    const notice: PauseNotice = { type: "pause", ...state };
+  async function notify(tabId: number, notice: PauseNotice): Promise<void> {
+    deps.showPaused(tabId, notice.paused);
     await deps.sendToTab(tabId, notice).catch(() => undefined);
   }
 
@@ -27,10 +26,10 @@ export function createPauseService(deps: PauseDeps): PauseService {
       const site = pauseSite(url);
       if (site === null) return;
       const record = await deps.store.pause(tabId, site);
-      await notify(tabId, { paused: true, seq: record.seq });
+      await notify(tabId, { type: "pause", paused: true, seq: record.seq, site });
     } else {
       const seq = await deps.store.resume(tabId);
-      if (seq !== null) await notify(tabId, { paused: false, seq });
+      if (seq !== null) await notify(tabId, { type: "pause", paused: false, seq });
     }
   }
 

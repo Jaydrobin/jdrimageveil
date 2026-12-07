@@ -2,7 +2,9 @@ import { defaultStore } from "../storage/store";
 import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
 import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
-import { isPauseNotice, isPauseState, isWhereRequest, type PauseQuery, type PauseState, type WhereAnswer } from "../shared/messages";
+import { isPauseNotice, isPauseState, isWhereRequest, type PauseQuery, type WhereAnswer } from "../shared/messages";
+import { pauseSite } from "../storage/pause";
+import { createPauseTracker } from "./pause";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
 
@@ -932,49 +934,48 @@ if (topUrl === null) {
   let snapshot: Snapshot | undefined;
   // Tab pause (D-042): hiding starts from the settings alone and turns off when the service worker
   // says the tab is paused; an answer that never comes leaves hiding on (D-008).
-  let paused = false;
-  let pauseSeq = -1;
+  const pause = createPauseTracker();
   // The settings and the pause meet here only, so every change of either ends a preview (D-039).
   const refresh = () => {
     if (snapshot === undefined) return;
     endPreview();
     setStyle(styleFor(snapshot.settings));
-    setMode(paused ? OFF : modeFor(snapshot, topUrl));
+    setMode(pause.paused ? OFF : modeFor(snapshot, topUrl));
     previewKey = mode.kind === "on" ? snapshot.settings.previewKey : null;
   };
   const apply = (next: Snapshot) => {
     snapshot = next;
     refresh();
   };
-  const notePause = (state: PauseState) => {
-    if (state.seq <= pauseSeq) return;
-    pauseSeq = state.seq;
-    if (state.paused === paused) return;
-    paused = state.paused;
-    refresh();
-  };
+  // The top address now: a page that is not a website is paused by its whole address, which
+  // history.pushState can change after this script started.
+  const currentTopUrl = () => hidingTopUrl(window) ?? topUrl;
   const askPause = () => {
-    const query: PauseQuery = { type: "pause?", topUrl };
+    const query: PauseQuery = { type: "pause?", topUrl: currentTopUrl() };
     // A script left behind by a reloaded extension throws here instead of rejecting.
     try {
       chrome.runtime.sendMessage(query).then(
         (answer: unknown) => {
-          if (isPauseState(answer)) notePause(answer);
+          if (isPauseState(answer) && pause.answer(answer)) refresh();
         },
         () => undefined,
       );
     } catch {
-      // Hiding stays as the settings say.
+      // Hiding stays on: a page back from the cache forgot its pause first.
     }
   };
   chrome.runtime.onMessage.addListener((message: unknown) => {
-    if (isPauseNotice(message)) notePause(message);
+    if (!isPauseNotice(message)) return;
+    const step = pause.notice(message, pauseSite(currentTopUrl()));
+    if (step === "changed") refresh();
+    else if (step === "ask") askPause();
   });
   let unwatch = store.watch(apply);
   askPause();
   // Change events and pause notices may not reach a page while it sits in the back/forward cache.
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
+    if (pause.forget()) refresh();
     unwatch();
     unwatch = store.watch(apply);
     askPause();

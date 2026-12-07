@@ -35,7 +35,7 @@ describe("pause service", () => {
   it("pauses a tab, tells its frames, and answers its frames on the same host", async () => {
     const { service, sent, badges } = setup();
     await service.set(4, true, "https://www.example.com/a");
-    expect(sent).toEqual([{ tabId: 4, message: { type: "pause", paused: true, seq: 1 }, frameId: undefined }]);
+    expect(sent).toEqual([{ tabId: 4, message: { type: "pause", paused: true, seq: 1, site: "www.example.com" }, frameId: undefined }]);
     expect(badges).toEqual(["4:true"]);
     expect(await service.answer(query("https://www.example.com/next"), 4, 0)).toEqual({ paused: true, seq: 1 });
     expect(await service.answer(query("https://www.example.com/"), 4, 9)).toEqual({ paused: true, seq: 1 });
@@ -79,7 +79,7 @@ describe("pause service", () => {
     });
     during = () => service.set(4, true, "https://a.example/");
     const answer = await service.answer(query("https://a.example/"), 4, 0);
-    expect(notices).toEqual([{ type: "pause", paused: true, seq: 1 }]);
+    expect(notices).toEqual([{ type: "pause", paused: true, seq: 1, site: "a.example" }]);
     // A frame keeps whichever state carries the higher seq, so the pause must win in either order.
     expect(answer).toEqual({ paused: false, seq: 0 });
   });
