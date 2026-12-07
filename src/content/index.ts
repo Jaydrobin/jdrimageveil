@@ -52,24 +52,17 @@ function syncRoot(): void {
   // An XML document's root element may have no inline style; the fallbacks in content.css then apply.
   const declarations = (root as Partial<ElementCSSInlineStyle>).style;
   if (declarations === undefined) return;
-  const removed = syncVar(declarations, BLUR_VAR, look.style === "blur" ? `${look.blurPx}px` : null);
-  if (syncVar(declarations, SOLID_VAR, look.style === "solid" ? look.solidColor : null) || removed) {
-    // Removing the last value leaves style="", which the page did not write.
-    if (root.getAttribute("style") === "") root.removeAttribute("style");
-  }
+  // Both values stay whatever the style: a changed inherited value restyles every element of the
+  // page, so a style switch must change only the attribute.
+  syncVar(declarations, BLUR_VAR, `${look.blurPx}px`);
+  syncVar(declarations, SOLID_VAR, look.solidColor);
 }
 
-// important, so no page rule on html can change a value the rules inherit. True when a value was removed.
-function syncVar(declarations: CSSStyleDeclaration, property: string, value: string | null): boolean {
-  if (value === null) {
-    if (declarations.getPropertyValue(property) === "") return false;
-    declarations.removeProperty(property);
-    return true;
-  }
+// important, so no page rule on html can change a value the rules inherit.
+function syncVar(declarations: CSSStyleDeclaration, property: string, value: string): void {
   if (declarations.getPropertyValue(property) !== value || declarations.getPropertyPriority(property) !== "important") {
     declarations.setProperty(property, value, "important");
   }
-  return false;
 }
 
 function observing(): boolean {

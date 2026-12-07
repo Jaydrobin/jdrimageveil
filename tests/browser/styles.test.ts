@@ -140,7 +140,8 @@ describe("hiding styles", () => {
     expect(await computed(page, "thumb", ["border-image-source"])).toMatchObject({ "border-image-source": "linear-gradient(rgb(51, 102, 153), rgb(51, 102, 153))" });
     await browser.writeSettings({ style: "brokenIcon" });
     await waitStyle(page, null);
-    expect(await page.evaluate(() => document.documentElement.getAttribute("style"))).toBeNull();
+    // The values stay under every style, so switching styles changes only the attribute.
+    expect(await page.evaluate(() => ["--imageveil-blur", "--imageveil-solid"].map((name) => document.documentElement.style.getPropertyValue(name)))).toEqual(["20px", "#808080"]);
     await frame(page);
     expect((await indicator(page)).violations).toEqual([]);
   });
