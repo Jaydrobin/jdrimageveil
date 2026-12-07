@@ -17,7 +17,8 @@ const pause = createPauseService({
     // A null text drops the tab's own badge, so the global one shows again; @types/chrome 0.3.10 omits null.
     const text = (paused ? msg("badgePaused") : null) as string;
     void chrome.action.setBadgeText({ tabId, text }).catch(() => undefined);
-    if (paused) void chrome.action.setBadgeBackgroundColor({ tabId, color: PAUSED_COLOR }).catch(() => undefined);
+    // The tab's color outlives its text, and the global off badge shows through it.
+    void chrome.action.setBadgeBackgroundColor({ tabId, color: paused ? PAUSED_COLOR : OFF_COLOR }).catch(() => undefined);
   },
 });
 

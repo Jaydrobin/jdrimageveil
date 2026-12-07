@@ -83,6 +83,9 @@ describe("tab pause", () => {
     expect(await record(a.tabId)).toBeUndefined();
     expect(await badge(a.tabId)).toBe("");
     await popup.waitForFunction(() => !(document.getElementById("pause") as HTMLInputElement).checked);
+    // The off badge that shows on the tab once hiding is off everywhere has the global color.
+    const worker = await browser.serviceWorker();
+    expect(await worker.evaluate((id) => chrome.action.getBadgeBackgroundColor({ tabId: id }), a.tabId)).toEqual(await worker.evaluate(() => chrome.action.getBadgeBackgroundColor({})));
   });
 
   it("ends when the tab goes to another host", async () => {
