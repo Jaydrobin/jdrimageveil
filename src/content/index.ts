@@ -1,6 +1,6 @@
 import { defaultStore } from "../storage/store";
-import type { Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hidingTopUrl, modeFor, OFF, PARTS, PENDING, sameMode, sheetFirst, type Mode, type Part, type PartInfo, type Size } from "./classify";
+import { DEFAULT_SETTINGS, type Snapshot } from "../storage/schema";
+import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hidingTopUrl, isBare, modeFor, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
@@ -10,9 +10,14 @@ const SHOWN = "data-imageveil-shown";
 const OFF_ATTR = "data-imageveil-off";
 const RELEASABLE = 'img, input[type="image"]';
 const BG = "data-imageveil-bg";
+const STYLE_ATTR = "data-imageveil-style";
+const BLUR_VAR = "--imageveil-blur";
+const SOLID_VAR = "--imageveil-solid";
 
 const topUrl = hidingTopUrl(window);
 let mode: Mode = PENDING;
+// Until the settings are read the html element has no style attribute: the static rule's icon.
+let look: StyleView = styleFor(DEFAULT_SETTINGS);
 let shown = new WeakSet<Element>();
 
 function setShown(element: Element, release: boolean): void {
@@ -28,13 +33,42 @@ function syncMarker(element: Element): void {
   else element.removeAttribute(SHOWN);
 }
 
+// The off attribute, the style attribute and the style's values live on the html element, where the
+// page can change them; each is written only when it differs, so setting one back records no change.
 function syncRoot(): void {
   const root = document.documentElement;
   if (root === null) return;
   const off = mode.kind === "off";
-  if (off === root.hasAttribute(OFF_ATTR)) return;
-  if (off) root.setAttribute(OFF_ATTR, "");
-  else root.removeAttribute(OFF_ATTR);
+  if (off !== root.hasAttribute(OFF_ATTR)) {
+    if (off) root.setAttribute(OFF_ATTR, "");
+    else root.removeAttribute(OFF_ATTR);
+  }
+  const name = look.style === "brokenIcon" ? null : look.style;
+  if (root.getAttribute(STYLE_ATTR) !== name) {
+    if (name === null) root.removeAttribute(STYLE_ATTR);
+    else root.setAttribute(STYLE_ATTR, name);
+  }
+  // An XML document's root element may have no inline style; the fallbacks in content.css then apply.
+  const declarations = (root as Partial<ElementCSSInlineStyle>).style;
+  if (declarations === undefined) return;
+  const removed = syncVar(declarations, BLUR_VAR, look.style === "blur" ? `${look.blurPx}px` : null);
+  if (syncVar(declarations, SOLID_VAR, look.style === "solid" ? look.solidColor : null) || removed) {
+    // Removing the last value leaves style="", which the page did not write.
+    if (root.getAttribute("style") === "") root.removeAttribute("style");
+  }
+}
+
+// important, so no page rule on html can change a value the rules inherit. True when a value was removed.
+function syncVar(declarations: CSSStyleDeclaration, property: string, value: string | null): boolean {
+  if (value === null) {
+    if (declarations.getPropertyValue(property) === "") return false;
+    declarations.removeProperty(property);
+    return true;
+  }
+  if (declarations.getPropertyValue(property) !== value || declarations.getPropertyPriority(property) !== "important") {
+    declarations.setProperty(property, value, "important");
+  }
+  return false;
 }
 
 function observing(): boolean {
@@ -116,7 +150,7 @@ let observeRound = 0;
 const BG_BOX: ResizeObserverOptions = { box: "border-box" };
 const SVG_NS = "http://www.w3.org/2000/svg";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-const NO_PART: PartInfo = { kind: "none", size: undefined, plain: false };
+const NO_PART: PartInfo = { kind: "none", size: undefined, plain: false, bare: false };
 
 function sheetCount(): number {
   return document.styleSheets.length + document.adoptedStyleSheets.length;
@@ -150,16 +184,20 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   // Kept while the element has no background of its own, for one it gets later without a size change.
   if (measured !== undefined) self.size = entrySize(measured, zoom);
   const info: Record<Part, PartInfo> = { self, before: NO_PART, after: NO_PART };
+  // A filter on the element would blur its pseudo-elements and become their containing block (D-035).
+  let pseudoBox = false;
   if (element.namespaceURI === HTML_NS) {
     for (const part of ["before", "after"] as const) {
       const pseudo = getComputedStyle(element, `::${part}`);
       // Without content the pseudo-element has no box, whatever its background says.
       if (pseudo.content === "none" || pseudo.content === "normal") continue;
+      pseudoBox = true;
       const kind = backgroundKind(pseudo.backgroundImage);
       if (kind === "none") continue;
-      info[part] = { kind, size: measured === undefined ? old?.info[part].size : cssBoxSize(pseudo, zoom), plain: inline(pseudo.display) };
+      info[part] = { kind, size: measured === undefined ? old?.info[part].size : cssBoxSize(pseudo, zoom), plain: inline(pseudo.display), bare: pseudo.content === '""' };
     }
   }
+  self.bare = !pseudoBox && isBare(element.childNodes);
   if (PARTS.every((part) => info[part].kind === "none")) {
     if (old !== undefined) {
       bgState.delete(element);
@@ -170,7 +208,7 @@ function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   }
   const state = old ?? { info, tokens: "", round: -1 };
   state.info = info;
-  state.tokens = bgTokens(info, mode);
+  state.tokens = bgTokens(info, mode, look.style);
   bgState.set(element, state);
   writeBg(element, state.tokens);
   // Pseudo-element sizes are read only where layout is clean, and they can change while the
@@ -195,7 +233,7 @@ function remeasureBg(element: Element, state: BgState, entry: ResizeObserverEntr
   for (const part of ["before", "after"] as const) {
     if (info[part].kind !== "none") info[part] = { ...info[part], size: cssBoxSize(getComputedStyle(element, `::${part}`), zoom) };
   }
-  state.tokens = bgTokens(info, mode);
+  state.tokens = bgTokens(info, mode, look.style);
   writeBg(element, state.tokens);
 }
 
@@ -561,15 +599,20 @@ const mutationObserver = new MutationObserver((records) => {
         if (inDocument) last = node;
       }
       for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
-    } else if (record.attributeName === OFF_ATTR && record.target === document.documentElement) {
+      if (mode.kind !== "off") contentChanged(record.target);
+    } else if ((record.attributeName === OFF_ATTR || record.attributeName === STYLE_ATTR) && record.target === document.documentElement) {
       syncRoot();
     } else if (record.attributeName === SHOWN) {
       syncMarker(record.target as Element);
     } else if (record.attributeName === BG) {
       syncBg(record.target as Element);
-    } else if (mode.kind !== "off") {
-      foreign = true;
-      changedAttribute(record.target as Element, record.attributeName);
+    } else {
+      // The page rewriting html's style attribute can drop the style's values.
+      if (record.attributeName === "style" && record.target === document.documentElement) syncRoot();
+      if (mode.kind !== "off") {
+        foreign = true;
+        changedAttribute(record.target as Element, record.attributeName);
+      }
     }
   }
   if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
@@ -598,6 +641,17 @@ function addedForBackgrounds(element: Element, covered: boolean): void {
     if (element.hasAttribute(BG)) element.removeAttribute(BG);
     for (const inner of element.querySelectorAll(`[${BG}]`)) inner.removeAttribute(BG);
   }
+}
+
+// Children added or removed decide whether the element's own background may be blurred (D-035). A
+// blurred element that gets content is classified before any paint, so the content is never blurred
+// with it and the filter never holds a containing block for it.
+function contentChanged(target: Node): void {
+  if (target.nodeType !== Node.ELEMENT_NODE) return;
+  const state = bgState.get(target as Element);
+  if (state === undefined || state.info.self.kind !== "image") return;
+  if (state.tokens.includes("blur-self")) urgentElements.add(target as Element);
+  else queueWork(target as Element, false);
 }
 
 // An inline style reaches descendants only through custom properties; other attributes can match
@@ -652,7 +706,7 @@ function setMode(next: Mode): void {
         element.removeAttribute(BG);
         continue;
       }
-      state.tokens = bgTokens(state.info, mode);
+      state.tokens = bgTokens(state.info, mode, look.style);
       writeBg(element, state.tokens);
       if (mode.kind !== "off") observeBg(element, state);
     }
@@ -660,11 +714,34 @@ function setMode(next: Mode): void {
   if (mode.kind !== "off") rescanAll();
 }
 
+// The attribute, the values and every background token change in one run, so the page's next style
+// recalculation sees the new style whole: no frame shows a part that neither style hides (D-008).
+function setStyle(next: StyleView): void {
+  if (sameStyle(look, next)) return;
+  const blurChanged = (look.style === "blur") !== (next.style === "blur");
+  look = next;
+  syncRoot();
+  if (!blurChanged || mode.kind === "off") return;
+  const scopes: ParentNode[] = [document];
+  roots.forEach((root) => scopes.push(root));
+  for (const scope of scopes) {
+    for (const element of scope.querySelectorAll(`[${BG}]`)) {
+      const state = bgState.get(element);
+      if (state === undefined) continue;
+      state.tokens = bgTokens(state.info, mode, look.style);
+      writeBg(element, state.tokens);
+    }
+  }
+}
+
 if (topUrl === null) {
   setMode(OFF);
 } else {
   const store = defaultStore();
-  const apply = (snapshot: Snapshot) => setMode(modeFor(snapshot, topUrl));
+  const apply = (snapshot: Snapshot) => {
+    setStyle(styleFor(snapshot.settings));
+    setMode(modeFor(snapshot, topUrl));
+  };
   let unwatch = store.watch(apply);
   // Change events may not reach a page while it sits in the back/forward cache.
   addEventListener("pageshow", (event) => {

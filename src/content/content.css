@@ -4,15 +4,19 @@
  * The first cascade layer wins over page !important rules, layered or not; only inline !important beats it.
  * In a root the sheet is adopted, and adopted sheets come after the root's <style> elements, so there
  * a layered page !important rule in a <style> beats it too.
- * Every property here must leave layout untouched: hiding and releasing must not change an element's size,
- * or the size rule would oscillate and ResizeObserver would loop. */
+ * Every property here must leave layout untouched: hiding, releasing, changing style and previewing must not
+ * change an element's size, or the size rule would oscillate and ResizeObserver would loop.
+ * The style is picked by data-imageveil-style on the html element (D-034); with no attribute, before the
+ * settings are read or if the script fails, everything is hidden with the broken-image icon. Its values are
+ * custom properties the script sets on html; each use falls back to the default (checked by a unit test).
+ * data-imageveil-preview marks the one element shown while the preview key is held (D-038). */
 @layer imageveil {
-  html:not([data-imageveil-off]) img:not([data-imageveil-shown]),
-  html:not([data-imageveil-off]) input[type="image"]:not([data-imageveil-shown]),
-  html:not([data-imageveil-off]) video,
-  :host-context(html:not([data-imageveil-off])) img:not([data-imageveil-shown]),
-  :host-context(html:not([data-imageveil-off])) input[type="image"]:not([data-imageveil-shown]),
-  :host-context(html:not([data-imageveil-off])) video {
+  html:not([data-imageveil-off], [data-imageveil-style="blur"]) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  html:not([data-imageveil-off], [data-imageveil-style="blur"]) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  html:not([data-imageveil-off], [data-imageveil-style="blur"]) video:not([data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off], [data-imageveil-style="blur"])) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off], [data-imageveil-style="blur"])) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off], [data-imageveil-style="blur"])) video:not([data-imageveil-preview]) {
     object-fit: none !important;
     object-position: -100000px -100000px !important;
     overflow: clip !important;
@@ -21,32 +25,86 @@
     background: rgb(128 128 128 / 0.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M11 4H4.5a.5.5 0 0 0-.5.5v15a.5.5 0 0 0 .5.5H10l-1-3 2.5-2.5L9.5 12 12 9.5z'/%3E%3Cpath d='M14 4h5.5a.5.5 0 0 1 .5.5v15a.5.5 0 0 1-.5.5H13l-1-3 2.5-2.5-2-2.5 2.5-2.5z'/%3E%3Ccircle cx='7' cy='8' r='1.25'/%3E%3Cpath d='M4 16.5l3-3 2 2'/%3E%3Cpath d='M14 15l2.5-2.5L20 16'/%3E%3C/svg%3E") center / min(32px, 100%) min(32px, 100%) no-repeat !important;
   }
 
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) video:not([data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) video:not([data-imageveil-preview]) {
+    background: var(--imageveil-solid, #808080) !important;
+  }
+
+  /* Blur shows the pixels, so they stay in place and the element is blurred instead (D-035). Clipping to
+   * the border box, rounded corners included, keeps the blur off the neighbors. */
+  html[data-imageveil-style="blur"]:not([data-imageveil-off]) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  html[data-imageveil-style="blur"]:not([data-imageveil-off]) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  html[data-imageveil-style="blur"]:not([data-imageveil-off]) video:not([data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="blur"]:not([data-imageveil-off])) img:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="blur"]:not([data-imageveil-off])) input[type="image"]:not([data-imageveil-shown], [data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="blur"]:not([data-imageveil-off])) video:not([data-imageveil-preview]) {
+    filter: blur(var(--imageveil-blur, 20px)) !important;
+    clip-path: border-box !important;
+    transition-property: none !important;
+  }
+
   /* Background images (D-030 to D-033). CSS cannot tell which elements have one, so every element's
    * layers and those of its ::before and ::after are kept from painting until the script releases the
-   * part (data-imageveil-bg). background-size 0 leaves background-image readable to the script and
-   * keeps the page's background-color. img, input[type=image] and video are left to the rule above. */
+   * part (shown-) or blurs it (blur-, below, under the same token). background-size 0 leaves
+   * background-image readable to the script and keeps the page's background-color. img,
+   * input[type=image] and video are left to the rules above. */
   html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-self"]),
-  html:not([data-imageveil-off]) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"]),
+  html:not([data-imageveil-off]) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"], [data-imageveil-bg~="blur-self"], [data-imageveil-preview]),
   html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-before"])::before,
-  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-before"])::before,
+  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-before"], [data-imageveil-bg~="blur-before"], [data-imageveil-preview])::before,
   html:not([data-imageveil-off]):not([data-imageveil-bg~="shown-after"])::after,
-  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-after"])::after,
-  :host-context(html:not([data-imageveil-off])) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"]),
-  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-before"])::before,
-  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-after"])::after {
+  html:not([data-imageveil-off]) :not([data-imageveil-bg~="shown-after"], [data-imageveil-bg~="blur-after"], [data-imageveil-preview])::after,
+  :host-context(html:not([data-imageveil-off])) :not(img, input[type="image"], video, [data-imageveil-bg~="shown-self"], [data-imageveil-bg~="blur-self"], [data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-before"], [data-imageveil-bg~="blur-before"], [data-imageveil-preview])::before,
+  :host-context(html:not([data-imageveil-off])) :not([data-imageveil-bg~="shown-after"], [data-imageveil-bg~="blur-after"], [data-imageveil-preview])::after {
     background-size: 0 0 !important;
   }
 
   /* The icon is a border-image fill: it paints over the hidden background and its color, under the
    * text and children, and changes no size. A part hidden again after a release must not slide out
    * through a page transition on background-size. */
-  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-self"],
-  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-before"]::before,
-  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-after"]::after,
-  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-self"],
-  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-before"]::before,
-  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-after"]::after {
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-self"]:not([data-imageveil-preview]),
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-before"]:not([data-imageveil-preview])::before,
+  html:not([data-imageveil-off]) [data-imageveil-bg~="icon-after"]:not([data-imageveil-preview])::after,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-self"]:not([data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-before"]:not([data-imageveil-preview])::before,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="icon-after"]:not([data-imageveil-preview])::after {
     transition-property: none !important;
     border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='%23808080' fill-opacity='0.16'/%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Csvg x='-16' y='-16' width='32' height='32' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M11 4H4.5a.5.5 0 0 0-.5.5v15a.5.5 0 0 0 .5.5H10l-1-3 2.5-2.5L9.5 12 12 9.5z'/%3E%3Cpath d='M14 4h5.5a.5.5 0 0 1 .5.5v15a.5.5 0 0 1-.5.5H13l-1-3 2.5-2.5-2-2.5 2.5-2.5z'/%3E%3Ccircle cx='7' cy='8' r='1.25'/%3E%3Cpath d='M4 16.5l3-3 2 2'/%3E%3Cpath d='M14 15l2.5-2.5L20 16'/%3E%3C/svg%3E%3C/svg%3E%3C/svg%3E") 0 fill / 0 / 0 stretch !important;
+  }
+
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) [data-imageveil-bg~="icon-self"]:not([data-imageveil-preview]),
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) [data-imageveil-bg~="icon-before"]:not([data-imageveil-preview])::before,
+  html[data-imageveil-style="solid"]:not([data-imageveil-off]) [data-imageveil-bg~="icon-after"]:not([data-imageveil-preview])::after,
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) [data-imageveil-bg~="icon-self"]:not([data-imageveil-preview]),
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) [data-imageveil-bg~="icon-before"]:not([data-imageveil-preview])::before,
+  :host-context(html[data-imageveil-style="solid"]:not([data-imageveil-off])) [data-imageveil-bg~="icon-after"]:not([data-imageveil-preview])::after {
+    border-image: linear-gradient(var(--imageveil-solid, #808080), var(--imageveil-solid, #808080)) 0 fill / 0 / 0 stretch !important;
+  }
+
+  /* A blur- part has no content of its own (D-035), so the filter blurs only its background and, having
+   * no descendants, moves none. Its layers paint only under this rule, which hangs on the same token as
+   * their exemption from the rule that stops them. */
+  html:not([data-imageveil-off]) [data-imageveil-bg~="blur-self"]:not([data-imageveil-preview]),
+  html:not([data-imageveil-off]) [data-imageveil-bg~="blur-before"]:not([data-imageveil-preview])::before,
+  html:not([data-imageveil-off]) [data-imageveil-bg~="blur-after"]:not([data-imageveil-preview])::after,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="blur-self"]:not([data-imageveil-preview]),
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="blur-before"]:not([data-imageveil-preview])::before,
+  :host-context(html:not([data-imageveil-off])) [data-imageveil-bg~="blur-after"]:not([data-imageveil-preview])::after {
+    filter: blur(var(--imageveil-blur, 20px)) !important;
+    clip-path: border-box !important;
+    transition-property: none !important;
+  }
+
+  /* Shown and hidden again at once: without this the page's own transitions would run on the way out of
+   * hiding (the rules above keep them off only while hidden). */
+  [data-imageveil-preview],
+  [data-imageveil-preview]::before,
+  [data-imageveil-preview]::after {
+    transition-property: none !important;
   }
 }

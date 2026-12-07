@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultSnapshot, DEFAULT_SETTINGS, type Settings, type Snapshot } from "../storage/schema";
 import { backgroundKind, bgTokens, canHostShadow, classify, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, OFF, PENDING, cssBoxSize, pickPreview, sameMode, sameStyle, sheetFirst, styleFor, type BoxStyle, type FrameLike, type Mode, type Part, type PartInfo } from "./classify";
+import hidingCss from "./content.css?raw";
 
 describe("classify", () => {
   it.each([
@@ -376,5 +377,17 @@ describe("preview keys", () => {
   it("knows the elements that take keyboard focus away from the document", () => {
     for (const name of ["iframe", "frame", "object", "embed", "fencedframe"]) expect(isFrameName(name)).toBe(true);
     for (const name of ["img", "div", "a", ""]) expect(isFrameName(name)).toBe(false);
+  });
+});
+// A missing custom property falls back to these, so they must say what the defaults say.
+describe("content.css fallbacks", () => {
+  it("use the default blur radius and solid color", () => {
+    const blur = [...hidingCss.matchAll(/var\(--imageveil-blur,\s*([^)]*)\)/g)].map((match) => match[1]);
+    const solid = [...hidingCss.matchAll(/var\(--imageveil-solid,\s*([^)]*)\)/g)].map((match) => match[1]);
+    expect(blur.length).toBeGreaterThan(0);
+    expect(solid.length).toBeGreaterThan(0);
+    expect(new Set(blur)).toEqual(new Set([`${DEFAULT_SETTINGS.blurPx}px`]));
+    expect(new Set(solid)).toEqual(new Set([DEFAULT_SETTINGS.solidColor]));
+    expect(hidingCss).not.toMatch(/var\(--imageveil-[a-z-]+\)/);
   });
 });
