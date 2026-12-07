@@ -258,7 +258,8 @@ const work: Work[] = [];
 let workAt = 0;
 let walker: TreeWalker | null = null;
 // Work queued at generation g needs each element it covers classified after g. Frames stamp the
-// elements they classify, so overlapping subtrees are classified once.
+// elements they classify, so overlapping subtrees are classified once; a subtree queued at g or later
+// covers the same need, so it is not queued again.
 let workGen = 1;
 const classifiedAt = new WeakMap<Element, number>();
 const queuedAt = new WeakMap<Node, number>();
@@ -267,7 +268,7 @@ let frameRequested = false;
 function queueWork(node: Element | ShadowRoot, deep = true): void {
   if (mode.kind === "off") return;
   if (deep) {
-    if (queuedAt.get(node) === workGen) return;
+    if ((queuedAt.get(node) ?? 0) >= workGen) return;
     queuedAt.set(node, workGen);
   }
   work.push({ node, gen: workGen, deep });
@@ -322,7 +323,10 @@ function walkWork(stamp: number, deadline: number): boolean {
       classifyBg(element);
     }
     const root = hostRoots.get(element);
-    if (root !== undefined) work.push({ node: root, gen, deep: true });
+    if (root !== undefined && (queuedAt.get(root) ?? 0) < gen) {
+      queuedAt.set(root, gen);
+      work.push({ node: root, gen, deep: true });
+    }
     return ++count % 32 !== 0 || performance.now() <= deadline;
   };
   for (let item = work[workAt]; item !== undefined; item = work[workAt]) {
@@ -376,8 +380,12 @@ function onLoad(event: Event): void {
   if (target instanceof HTMLLinkElement) queueRescan(target.getRootNode());
 }
 
+// These events are composed, and from an open root their whole path reaches the document's
+// listener; a closed root's part of the path is hidden there.
 function listenForBackgrounds(target: Document | ShadowRoot): void {
-  for (const name of STATE_EVENTS) target.addEventListener(name, onStateEvent, { capture: true, passive: true });
+  if (!(target instanceof ShadowRoot) || target.mode === "closed") {
+    for (const name of STATE_EVENTS) target.addEventListener(name, onStateEvent, { capture: true, passive: true });
+  }
   // load does not bubble; a capture listener on the tree root still sees it.
   target.addEventListener("load", onLoad, { capture: true, passive: true });
 }
@@ -537,9 +545,11 @@ const mutationObserver = new MutationObserver((records) => {
       if (record.target === document) syncRoot();
       const inDocument = record.target.getRootNode() === document;
       if (isSheetOwner(record.target)) queueRescan(record.target.getRootNode());
+      // Work already queued for the parent walks these nodes too.
+      const covered = (queuedAt.get(record.target) ?? 0) >= workGen;
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
-        if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element);
+        if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, covered);
         if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
         if (inDocument) last = node;
       }
@@ -569,9 +579,9 @@ function isSheetOwner(node: Node): boolean {
   return name === "style" || name === "link";
 }
 
-function addedForBackgrounds(element: Element): void {
+function addedForBackgrounds(element: Element, covered: boolean): void {
   if (mode.kind !== "off") {
-    queueWork(element);
+    if (!covered) queueWork(element);
     classifySoon(element);
     // The parser adds elements one by one, before their children: most have nothing below them yet.
     const owns = element.firstElementChild === null ? isSheetOwner(element) : element.querySelector("style, link") !== null || isSheetOwner(element);
