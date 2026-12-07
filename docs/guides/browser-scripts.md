@@ -28,6 +28,6 @@ The standard for writing or changing slow tests and reproduction, verification a
 
 Fill in once the tech stack and automation tools are decided.
 
-- Tool for scripts and helpers kept in the repository: (TBD)
-- Environment variable for the browser path, and the default path per environment: (TBD)
-- rg command that finds the app's dialogs and modals: (TBD)
+- Tool for scripts and helpers kept in the repository: Playwright (`playwright` package, D-025) under Vitest (vitest.slow.config.ts); helpers in tests/browser/harness.ts.
+- Environment variable for the browser path, and the default path per environment: `IMAGE_VEIL_CHROMIUM`, optional. Without it, Playwright's own Chromium (`npx playwright install chromium`); in a cloud container with preinstalled browsers, Playwright finds them through `PLAYWRIGHT_BROWSERS_PATH`.
+- rg command that finds the app's dialogs and modals: `rg -n "alert\(|confirm\(|prompt\(|showModal\(|<dialog" src`

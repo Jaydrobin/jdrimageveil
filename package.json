@@ -9,11 +9,13 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --reporter=dot"
+    "test": "vitest run --reporter=dot",
+    "test:slow": "node tools/build.mjs && vitest run --config vitest.slow.config.ts --reporter=dot"
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
     "esbuild": "0.28.2",
+    "playwright": "1.63.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

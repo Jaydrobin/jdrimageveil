@@ -123,8 +123,8 @@ No host_permissions: declared content scripts do not need them, and the install 
 
 The browser test tool is Playwright (`playwright`, exact-pinned 1.63.0, a dev dependency), driven from Vitest with a separate config, so one runner and one assertion style serve fast and slow tests.
 
-- tests/browser/: a Node http server serving synthetic pages and red SVG images from memory on 127.0.0.1 (localhost and 127.0.0.1 act as two sites), helpers, and the scenarios. No external site is contacted.
-- vitest.slow.config.ts: includes tests/browser/**/*.test.ts, runs files one after another, scenario time limit 30 seconds (set from the slowest measured scenario with margin before the PR).
+- tests/browser/: pages.ts builds the synthetic pages and red SVG images; node.mjs serves them from memory on 127.0.0.1 (localhost and 127.0.0.1 act as two sites) and holds the other Node-only helpers, in plain JavaScript with its types in node.d.mts, because the repository has no Node type definitions; harness.ts holds the browser helpers; hide.test.ts the scenarios. No external site is contacted.
+- vitest.slow.config.ts: includes tests/browser/**/*.test.ts, runs files one after another, scenario time limit 20 seconds and 10 seconds per step: the slowest scenario takes 0.7 seconds in this container, and the scenario limit stays above the step limit so a stuck step reports itself first.
 - `npm run test:slow` builds dist/ and runs all slow tests.
 - Startup: one Chromium per test file with `launchPersistentContext('')` (a fresh temporary profile), `channel: 'chromium'`, `headless: true`, `--disable-extensions-except` and `--load-extension` pointing to dist/. The browser path comes from Playwright's own install (`npx playwright install chromium`); `IMAGE_VEIL_CHROMIUM` overrides it.
 - Reset between scenarios: close the scenario's pages, then `chrome.storage.local.clear()` in the extension's service worker. A persistent context cannot open new contexts, so this replaces the browser-scripts guide's per-run context. The first scenario confirms that the reset leaves storage empty. Pages are served with `cache-control: no-store`.
@@ -145,7 +145,7 @@ Scenarios:
 5. Exception site: top page on an excepted host shows its images and those of its srcdoc and same-origin frames; a cross-origin frame inside a page that is not excepted shows its images; a same-origin frame there is hidden.
 6. Live settings in an open tab: `iconExemption` off hides icons; `iconMaxPx` 48 → 16 hides a 24 px icon, → 64 releases a 60 px image.
 7. Damaged stored value: defaults apply (hidden, icons released).
-8. Pending: before any snapshot can arrive (first head script) icons are hidden; marker tampering by the page is undone; `document.open()` keeps hiding and the off state.
+8. An img created by the first head script computes as hidden and unreleased; marker tampering by the page is undone before paint; `document.open()` keeps hiding and the off state.
 
 Read failure cannot be produced in a real browser without test hooks in the app, so "nothing delivered stays hidden" is covered by the gate's unit test (task 1) and by the pending mode unit test here.
 
@@ -169,7 +169,7 @@ Completion criteria and why this scope:
 
 ## Baseline values this task fills
 
-- verification-scope guide: default width and theme for screen checks 1280x800 light; pixel comparison tool: Playwright screenshots decoded in a page canvas (tests/browser helper); slow-test scenario limit 30 seconds; fix cap 3 attempts, 20 runs and 40 minutes in total.
+- verification-scope guide: default width and theme for screen checks 1280x800 light; pixel comparison tool: Playwright screenshots decoded in a page canvas (tests/browser/harness.ts), counting pixels by color for now; slow-test scenario limit 20 seconds and step limit 10 seconds; fix cap 3 attempts, 20 runs and 40 minutes in total.
 - browser-scripts guide: tool Playwright (`playwright` package) under Vitest; browser path `IMAGE_VEIL_CHROMIUM`, default Playwright's own Chromium (`npx playwright install chromium`; in a cloud container with preinstalled browsers, `PLAYWRIGHT_BROWSERS_PATH`); dialog search `rg -n "alert\(|confirm\(|prompt\(|showModal\(|<dialog" src` (none today).
 - AGENTS.md section 10: the two slow-test lines; section 11: the content-script path becomes src/content/. Korean translations in the same commits.
 

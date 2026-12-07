@@ -28,6 +28,6 @@
 
 기술 스택과 자동화 도구가 정해지면 채운다.
 
-- 저장소에 두는 대본·도우미의 도구: (미정)
-- 브라우저 경로를 받는 환경 변수와 환경별 기본 경로: (미정)
-- 앱의 대화상자·모달을 찾는 rg 명령: (미정)
+- 저장소에 두는 대본·도우미의 도구: Playwright(`playwright` 패키지, D-025)를 Vitest(vitest.slow.config.ts)로 돌린다. 도우미는 tests/browser/harness.ts.
+- 브라우저 경로를 받는 환경 변수와 환경별 기본 경로: `IMAGE_VEIL_CHROMIUM`, 선택. 없으면 Playwright가 설치한 Chromium(`npx playwright install chromium`). 브라우저가 미리 깔린 클라우드 컨테이너에서는 Playwright가 `PLAYWRIGHT_BROWSERS_PATH`로 찾는다.
+- 앱의 대화상자·모달을 찾는 rg 명령: `rg -n "alert\(|confirm\(|prompt\(|showModal\(|<dialog" src`

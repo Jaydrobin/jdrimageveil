@@ -104,8 +104,8 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 - Build: `npm run build` writes the unpacked extension to dist/; load it from chrome://extensions with "Load unpacked".
 - All fast tests: `python3 tools/check_size.py`, `python3 tools/check_translations.py`, `npm test`. Each prints its total time. Where `python3` is missing on Windows, use `py`.
 - One fast test file: `npx vitest run <path/to/file.test.ts> --reporter=dot`
-- All slow tests: none yet. The first task that changes page behavior chooses the browser test tool as a decision entry and fills this line.
-- One slow-test scenario: none yet; filled together with the line above.
+- All slow tests: `npm run test:slow` (builds dist/, then runs tests/browser/ in Playwright's Chromium, D-025). Once per machine: `npx playwright install chromium`, or set `IMAGE_VEIL_CHROMIUM` to a Chromium path.
+- One slow-test scenario: `npm run build`, then `npx vitest run --config vitest.slow.config.ts tests/browser/<file>.test.ts -t "<scenario name>"`
 - Machine checks and expected results: `npm run typecheck` exits 0 with no output; `python3 tools/check_code.py` prints `check_code: OK`.
 - Check for unmarked fixed waits: tools/check_code.py flags setTimeout, setInterval, sleep, waitForTimeout and timers/promises in test files (`*.test.*`, `*.spec.*`, tests/) unless the same line carries the comment marker `fixed-wait: <reason>`.
 - Pre-commit checklist:
@@ -122,7 +122,7 @@ Places where defects hide easily, and why.
 
 - src/manifest.json permissions, host_permissions, content_scripts, content_security_policy and web_accessible_resources: they are the security promise users accept at install, and a widened permission or exposed resource is easy to miss in a diff.
 - Storage code (src/storage/) and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
-- The page-hiding path of the content scripts (planned under src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
+- The page-hiding path of the content scripts (src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
 - Exception-list domain matching (src/storage/exceptions.ts): a wrong match turns hiding off on sites the user did not choose.
 
 ## 12. Repository invariants
