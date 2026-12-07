@@ -135,8 +135,8 @@ function skipsBackground(element: Element): boolean {
   return element.namespaceURI === SVG_NS && name !== "svg";
 }
 
-// measured: the element's own ResizeObserver entry, where layout is clean; without it, sizes are kept
-// from the last measurement and the element is observed again, so a stale size is corrected before paint.
+// measured: the element's own ResizeObserver entry, where layout is clean; without it, the sizes last
+// measured are used.
 function classifyBg(element: Element, measured?: ResizeObserverEntry): void {
   if (mode.kind === "off" || skipsBackground(element)) return;
   const old = bgState.get(element);
@@ -319,12 +319,12 @@ function requestFrame(): void {
 // Returns false when the time ran out first; the walker keeps its place for the next frame.
 function walkWork(stamp: number, deadline: number): boolean {
   let count = 0;
-  const step = (element: Element, gen: number): boolean => {
+  const step = (element: Element, gen: number, deep: boolean): boolean => {
     if ((classifiedAt.get(element) ?? 0) < gen) {
       classifiedAt.set(element, stamp);
       classifyBg(element);
     }
-    const root = hostRoots.get(element);
+    const root = deep ? hostRoots.get(element) : undefined;
     if (root !== undefined && (queuedAt.get(root) ?? 0) < gen) {
       queuedAt.set(root, gen);
       work.push({ node: root, gen, deep: true });
@@ -344,17 +344,17 @@ function walkWork(stamp: number, deadline: number): boolean {
         const element = node as Element;
         if (!deep || element.firstElementChild === null) {
           workAt++;
-          if (!step(element, gen)) return false;
+          if (!step(element, gen, deep)) return false;
           continue;
         }
         walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
-        if (!step(element, gen)) return false;
+        if (!step(element, gen, true)) return false;
       } else {
         walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
       }
     }
     for (let next = walker.nextNode(); next !== null; next = walker.nextNode()) {
-      if (!step(next as Element, gen)) return false;
+      if (!step(next as Element, gen, true)) return false;
     }
     walker = null;
     workAt++;
