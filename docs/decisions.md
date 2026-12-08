@@ -39,13 +39,13 @@ D-036 | 2026-12-07 | active | Solid: pixels moved out as for the icon, then soli
 D-037 | 2026-12-07 | active | The icon box stays translucent gray; no first-release style uses backgroundColor; blurPx range and previewKey choices are unchanged | PR #7
 D-038 | 2026-12-07 | active | Preview shows the topmost hidden element at the pointer (video, backgrounds too, not html/body) on a trusted move with the key held | PR #7
 D-039 | 2026-12-07 | active | Preview ends on every way out of key, pointer, focus, visibility or settings listed in the design; starts only in the keyboard frame | PR #7
-D-040 | 2026-12-07 | active | UI text only from src/_locales lists: ko (reference, default_locale) and en; manifest name, description and command texts are __MSG_ keys | docs/design/extension-ui.md
-D-041 | 2026-12-07 | active | The popup learns the current tab's address from the tab's top-frame content script; no activeTab or tabs permission (D-024 holds) | docs/design/extension-ui.md
-D-042 | 2026-12-07 | active | Tab pause is a per-tab chrome.storage.session record written by the service worker; frames ask it at start (no content-script access) | docs/design/extension-ui.md
-D-043 | 2026-12-07 | active | Tab pause ends when the tab's top document leaves the host, the tab closes or the browser restarts; same-host loads keep it | docs/design/extension-ui.md
-D-044 | 2026-12-07 | active | Options apply on change; the blur slider and color picker write once on release | docs/design/extension-ui.md
-D-045 | 2026-12-07 | active | backgroundColor gets no options control while no style uses it (D-037) | docs/design/extension-ui.md
-D-046 | 2026-12-07 | active | Typed exceptions accept wildcards on public suffixes; no built-in suffix list | docs/design/extension-ui.md
-D-047 | 2026-12-07 | active | Commands toggle-hiding Alt+Shift+H and toggle-tab-pause Alt+Shift+J (MacCtrl on macOS); the badge shows global off and a paused tab | docs/design/extension-ui.md
-D-048 | 2026-12-07 | active | The popup removes only exact-host exceptions; a site excepted only by a wildcard shows the entry and links to the options page | docs/design/extension-ui.md
-D-049 | 2026-12-07 | active | Icon: veiled frame in src/icons/icon.svg, rendered to committed 16/32/48/128 PNGs by tools/make-icons.mjs with Playwright's Chromium | docs/design/extension-ui.md
+D-040 | 2026-12-07 | active | UI text only from src/_locales lists: ko (reference, default_locale) and en; manifest name, description and command texts are __MSG_ keys | PR #8
+D-041 | 2026-12-07 | active | The popup learns the current tab's address from the tab's top-frame content script; no activeTab or tabs permission (D-024 holds) | PR #8
+D-042 | 2026-12-07 | active | Tab pause is a per-tab chrome.storage.session record written by the service worker; frames ask it at start (no content-script access) | PR #8
+D-043 | 2026-12-07 | active | Tab pause ends when the tab's top document leaves the host, the tab closes or the browser restarts; same-host loads keep it | PR #8
+D-044 | 2026-12-07 | active | Options apply on change; the blur slider and color picker write once on release | PR #8
+D-045 | 2026-12-07 | active | backgroundColor gets no options control while no style uses it (D-037) | PR #8
+D-046 | 2026-12-07 | active | Typed exceptions accept wildcards on public suffixes; no built-in suffix list | PR #8
+D-047 | 2026-12-07 | active | Commands toggle-hiding Alt+Shift+H and toggle-tab-pause Alt+Shift+J (MacCtrl on macOS); the badge shows global off and a paused tab | PR #8
+D-048 | 2026-12-07 | active | The popup removes only exact-host exceptions; a site excepted only by a wildcard shows the entry and links to the options page | PR #8
+D-049 | 2026-12-07 | active | Icon: veiled frame in src/icons/icon.svg, rendered to committed 16/32/48/128 PNGs by tools/make-icons.mjs with Playwright's Chromium | PR #8
