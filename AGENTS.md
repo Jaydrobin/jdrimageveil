@@ -121,7 +121,7 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 Places where defects hide easily, and why.
 
 - src/manifest.json permissions, host_permissions, content_scripts, content_security_policy and web_accessible_resources: they are the security promise users accept at install, and a widened permission or exposed resource is easy to miss in a diff.
-- Storage code (src/storage/) and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
+- Storage code (src/storage/) and the export/import file format (src/storage/backup.ts): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
 - The page-hiding path of the content scripts (src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
 - Exception-list domain matching (src/storage/exceptions.ts): a wrong match turns hiding off on sites the user did not choose.
 

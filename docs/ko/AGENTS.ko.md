@@ -121,7 +121,7 @@
 결함이 숨기 쉬운 자리와 그 이유.
 
 - src/manifest.json의 permissions, host_permissions, content_scripts, content_security_policy, web_accessible_resources: 사용자가 설치할 때 받아들이는 보안 약속이며, 넓어진 권한이나 노출된 자원은 diff에서 놓치기 쉽다.
-- 저장 코드(src/storage/)와 내보내기·가져오기 파일 형식(src/storage/ 아래 예정): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
+- 저장 코드(src/storage/)와 내보내기·가져오기 파일 형식(src/storage/backup.ts): 저장 데이터 형식과 데이터 손실에 닿으며, 이전 버전의 데이터와 백업 파일이 계속 열려야 한다.
 - 콘텐츠 스크립트의 페이지 가림 경로(src/content/). document_start에 넣는 CSS와 작은 아이콘 제외·Alt+호버 미리보기 로직을 포함한다: 결함이 이미지의 순간 노출로 나타나고, 타이밍과 페이지 구조에 따라 달라지며, 단위 시험을 쉽게 통과한다.
 - 예외 사이트 도메인 일치 판정(src/storage/exceptions.ts): 잘못 일치하면 사용자가 고르지 않은 사이트에서 가림이 꺼진다.
 

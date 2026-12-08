@@ -150,14 +150,14 @@ A new last section, "설정 백업" / "Settings backup":
 - Distribution to colleagues: the author builds and zips dist/ by hand (`image-veil-0.1.0.zip`); a colleague unzips it to a folder kept for good and loads that folder. Updating replaces that folder's contents and presses reload.
 - `.gitignore` gains `image-veil-backup*.json` (exported backups, suffixed copies included) and `image-veil-*.zip` (zipped builds).
 
-### README.md (Korean)
+### README.md
 
-At the repository root, for the author and colleagues:
+At the repository root, for the author and colleagues, in English with its Korean translation at docs/ko/README.ko.md; the first line of each points to the other. tools/check_translations.py checks the pair as it checks the conventions.
 
 - What it does and what it does not hide (canvas, complex svg, cross-origin frames; pages where extensions do not run).
-- Install from the repository: Node version, `npm ci`, `npm run build`, chrome://extensions, developer mode, "압축해제된 확장 프로그램을 로드합니다" with dist/.
+- Install from the repository: Node version, `npm ci`, `npm run build`, chrome://extensions, developer mode, "Load unpacked" ("압축해제된 확장 프로그램을 로드합니다") with dist/.
 - Install from a zip: unzip to a folder that stays where it is, then the same button.
-- First steps: the toolbar pin, the options page, chrome://extensions/shortcuts for Alt+Shift+H and Alt+Shift+J, and "파일 URL에 대한 액세스 허용" for file:// pages.
+- First steps: the toolbar pin, the options page, chrome://extensions/shortcuts for Alt+Shift+H and Alt+Shift+J, and "Allow access to file URLs" for file:// pages.
 - Update: from the repository, `git pull`, `npm ci`, `npm run build` and the reload button; from a zip, replace the same folder's contents and reload. Never load a second folder: two copies would both run.
 - Backup: export before updating, moving the folder or changing PCs; import replaces everything; the file holds the exception list, so share it with care.
 - Removing the extension deletes its settings.
@@ -165,14 +165,14 @@ At the repository root, for the author and colleagues:
 
 ### Release checklist
 
-`docs/release-checklist.md` (in the README's language) lists, per first-release feature, the steps and the expected result in desktop Chrome on Windows and macOS: automatic hiding and no early exposure (shadow roots included), small icons, background images, the three styles, Alt + hover preview, one-click exception sites, global and tab pause with Alt+Shift+H, Alt+Shift+J and the badge (a pause ends on another host and on browser restart), backup and restore across two profiles or PCs, install and update keeping settings, and work tools (charts, maps, document editors) that must keep working. Each item has a result column the user fills; results go in the PR description and defects become the next task.
+`docs/release-checklist.md`, in English with its Korean translation at docs/ko/release-checklist.ko.md (checked like the README), lists, per first-release feature, the steps and the expected result in desktop Chrome on Windows and macOS: automatic hiding and no early exposure (shadow roots included), small icons, background images, the three styles, Alt + hover preview, one-click exception sites, global and tab pause with Alt+Shift+H, Alt+Shift+J and the badge (a pause ends on another host and on browser restart), backup and restore across two profiles or PCs, install and update keeping settings, and work tools (charts, maps, document editors) that must keep working. Each item has a result column the user fills; results go in the PR description and defects become the next task.
 
 `tools/repro/check-page.mjs` serves one synthetic page on localhost (Node only, no dependency, no external URLs) holding every case the checklist needs that real sites do not show on demand: large and small img, picture, input[type=image], video with a poster, a background hero, a ::before photo, a sprite, a gradient, media in open, closed, declarative and late-attached shadow roots, a same-origin and a cross-origin iframe, a canvas chart and an inline svg, plus a button that adds images after load.
 
 ## Files
 
-- New: `src/storage/backup.ts` (format constants, `backupText`, `backupFileName`, `parseBackup`, `FORMAT_MIGRATIONS`) and its test; `tests/fixtures/backup/format-v1.json`; `src/options/backup.ts` and its test; `tests/browser/backup.test.ts`; `README.md`; `docs/release-checklist.md`; `tools/repro/check-page.mjs`; `src/shared/version.test.ts`.
-- Changed: `src/options/options.html`, `options.css`, `options.ts`; `src/_locales/{ko,en}/messages.json`; `src/ui/errors.ts` and its test; `src/manifest.json`, `package.json`, `package-lock.json` (version only); `.gitignore`; AGENTS.md section 11 (the file format now lives in src/storage/backup.ts) and its Korean translation; `docs/decisions.md`; `docs/roadmap.md` (row 6 done).
+- New: `src/storage/backup.ts` (format constants, `backupText`, `backupFileName`, `parseBackup`, `FORMAT_MIGRATIONS`) and its test; `tests/fixtures/backup/format-v1.json`; `src/options/backup.ts` and its test; `tests/browser/backup.test.ts`; `README.md` and `docs/release-checklist.md` with their translations `docs/ko/README.ko.md` and `docs/ko/release-checklist.ko.md`; `tools/repro/check-page.mjs`; `src/shared/version.test.ts`.
+- Changed: `src/options/options.html`, `options.css`, `options.ts`; `src/_locales/{ko,en}/messages.json`; `src/ui/errors.ts` and its test; `src/manifest.json`, `package.json`, `package-lock.json` (version only); `.gitignore`; `tools/check_translations.py` (the two new pairs); AGENTS.md section 11 (the file format now lives in src/storage/backup.ts) and its Korean translation; `docs/decisions.md`; `docs/roadmap.md` (row 6 done).
 - Not changed: `src/storage/schema.ts` and `store.ts` (the import uses `replace` as it is), the manifest's permissions and every other section 11 field.
 
 ## Verification
@@ -187,7 +187,7 @@ Grade Risky. Checks by what the change does:
 - Performance: not measured. Export and import run once per click, outside pages, on at most 1000 entries and a 1 MiB file; no page-hiding code changes.
 - Machine checks and the pre-commit checklist of AGENTS.md section 10, the full fast and slow suites, then the Risky-grade review.
 - Expected checking time: 45 to 75 minutes (slow suite, rollback check, screens).
-- For the user: the checklist in desktop Chrome on Windows and macOS, a real export through Chrome's download (save dialog or Downloads folder) and an import on another PC or profile, the install and update steps of the README, and the Korean and English text.
+- For the user: the checklist in desktop Chrome on Windows and macOS, a real export through Chrome's download (save dialog or Downloads folder) and an import on another PC or profile, the install and update steps of the README, and the Korean and English text of the page, the README and the checklist.
 
 ## Commit order
 
@@ -197,70 +197,5 @@ Each commit passes the fast tests, the machine checks and the build.
 2. Decision entries; AGENTS.md section 11 path and its translation; `.gitignore` patterns.
 3. src/storage/backup.ts, the format-v1 fixture and their tests.
 4. Options page backup section: src/options/backup.ts, page, messages, errors mapping, version footer; unit and slow tests.
-5. Version 0.1.0 and its test, README.md, docs/release-checklist.md, tools/repro/check-page.mjs, roadmap row 6 done.
+5. Version 0.1.0 and its test, README.md, docs/release-checklist.md, their translations and the pairs in tools/check_translations.py, tools/repro/check-page.mjs, roadmap row 6 done.
 6. Review fixes.
-
-## Open decisions
-
-### 1. What an import does
-
-- Recommendation: replace all settings and the whole exception list, after a preview of the changes and a confirmation.
-- Other options: (a) replace settings and merge the exception lists; (b) choose per import between replacing and merging; (c) replace without a preview.
-- What changes: with merging, exceptions only on the target PC stay, the import can exceed the 1000-entry limit and must be refused or cut then, and removed entries never show in the preview; choosing per import adds a second button, a second preview and their tests; without a preview, a wrong file silently replaces the list.
-- Rests on: the roadmap's use (moving settings to another PC, restoring after a loss), where replacing gives back exactly what was exported. Sharing an exception list between colleagues, where merging helps, is an assumption about later use and fits a later "import exceptions only" feature better than a mode of restore.
-
-### 2. A file of a newer format version
-
-- Recommendation: refuse it, saying to update the extension first.
-- Other option: import the fields this build knows and drop the rest.
-- What changes: partial import could misread a field whose meaning changed in the newer format, and silently drops settings the user exported.
-- Rests on: the same rule task 1 applies to newer stored data (D-018).
-
-### 3. Wrong or missing fields in the file
-
-- Recommendation: refuse the whole file, naming the first wrong field or entry; ignore unknown fields.
-- Other option: repair field by field with defaults, as reading storage does, and report what was replaced.
-- What changes: repair imports a state the user never saw (a default style, a list without the bad entries) and needs a repair report in the preview; refusal needs a hand edit or a new export.
-- Rests on: verified behavior of the gate (`replace` already refuses incomplete settings and bad entries); the rest is reasoning.
-
-### 4. File format version and storage schema version
-
-- Recommendation: a separate `formatVersion` in the file, starting at 1, with its own migrations and fixture.
-- Other option: the file carries the storage `schemaVersion` and import reuses the storage migrations.
-- What changes: one shared number would force a storage schema bump (which locks older builds out of writing, D-018) for a file-only change, and refuse files from a newer build even when only internal stored fields changed; separate numbers cost a second migration chain.
-- Rests on: reasoning about future changes; nothing yet needs a migration.
-
-### 5. File name and how the file is saved
-
-- Recommendation: `image-veil-backup-YYYY-MM-DD.json`, downloaded from the options page through a `blob:` link, with no new permission; `.gitignore` gets `image-veil-backup*.json`.
-- Other options: (a) the `downloads` permission and `chrome.downloads.download`; (b) `showSaveFilePicker`, which always opens a native save dialog; (c) a name with the time as well.
-- What changes: (a) touches `permissions`, a section 11 field, and adds an install-time change for every user for no gain over the link; (b) always asks where to save, but its dialog cannot be driven by the slow tests and it needs a fallback where it is missing; (c) avoids Chrome's ` (1)` suffix for several exports a day.
-- Rests on: probe (the blob link downloads with no permission); the dialog-or-Downloads behavior follows a Chrome setting and is an assumption.
-
-### 6. First-release version
-
-- Recommendation: 0.1.0.
-- Other option: 1.0.0.
-- What changes: 1.0.0 signals a finished product; 0.x leaves room for changes after colleagues' first use, and the later move to the Web Store can take 1.0.0.
-- Rests on: the roadmap (first release for the author and a few colleagues, store later).
-
-### 7. How colleagues get it
-
-- Recommendation: the author zips dist/ and hands it over; the README covers both building from the repository and installing from the zip.
-- Other option: each colleague clones the repository and builds.
-- What changes: building needs Node, Git and access to the private repository on every PC, and updates become `git pull` and a build; a zip needs nothing but Chrome, and updates depend on the author sending a new zip and the colleague unzipping it over the same folder.
-- Rests on: an assumption that colleagues do not all have Node and repository access.
-
-### 8. README language
-
-- Recommendation: Korean, with the release checklist in Korean too.
-- Other options: English with a Korean translation; English only.
-- What changes: an English original adds a translation pair to keep in step; Korean only fits the readers, who use the Korean UI (the reference message list).
-- Rests on: an assumption that every reader reads Korean.
-
-### 9. Manifest `key`
-
-- Recommendation: no key; settings survive updates in the same folder, and the README says to export before moving the folder.
-- Other option: a fixed public key in the manifest, so the ID stays the same in any folder and on every PC.
-- What changes: with a key, moving or re-unzipping to a new folder keeps settings and a second folder cannot run beside the first; but adding it changes the ID of installs that exist now, so their current settings are left behind once (before any backup exists in them), and the Web Store assigns its own key later anyway.
-- Rests on: probe (path-derived ID, same path keeps storage, a key keeps the ID across folders); that "Load unpacked" behaves like the probe's command-line load is an assumption.
