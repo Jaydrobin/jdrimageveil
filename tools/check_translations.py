@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Structure check between the English conventions and their Korean translations.
+"""Structure check between the English originals and their Korean translations.
 
-The English files are authoritative; the translations in docs/ko/ must keep the
+The originals are the conventions, the README and the release checklist. The
+English files are authoritative; the translations in docs/ko/ must keep the
 same headings and the same number of list items per section, so a rule added to
 or removed from one side without the other fails here.
 """
@@ -14,7 +15,7 @@ from pathlib import Path
 
 TRANSLATION_DIR = "docs/ko"
 SUFFIX = ".ko.md"
-ORIGINALS = ["AGENTS.md", "docs/guides/*.md"]
+ORIGINALS = ["AGENTS.md", "docs/guides/*.md", "README.md", "docs/release-checklist.md"]
 
 HEADING = re.compile(r"^(#{1,6})\s")
 LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")

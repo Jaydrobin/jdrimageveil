@@ -456,10 +456,10 @@
     "message": "The settings were imported from the file."
   },
   "backupFieldEnabled": {
-    "message": "Hiding on all sites"
+    "message": "Hide everywhere"
   },
   "backupFieldStyle": {
-    "message": "Hiding style"
+    "message": "How to hide"
   },
   "backupFieldBlurPx": {
     "message": "Blur strength"
@@ -471,13 +471,13 @@
     "message": "Background color (unused)"
   },
   "backupFieldIconExemption": {
-    "message": "Leave small icons shown"
+    "message": "Don't hide small icons"
   },
   "backupFieldIconMaxPx": {
     "message": "Small-icon size limit"
   },
   "backupFieldPreviewKey": {
-    "message": "Preview key"
+    "message": "Preview modifier key"
   },
   "backupValueOn": {
     "message": "On"

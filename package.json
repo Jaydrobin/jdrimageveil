@@ -1,6 +1,6 @@
 {
   "name": "image-veil",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,8 @@
     "build": "node tools/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --reporter=dot",
-    "test:slow": "node tools/build.mjs && vitest run --config vitest.slow.config.ts --reporter=dot"
+    "test:slow": "node tools/build.mjs && vitest run --config vitest.slow.config.ts --reporter=dot",
+    "check-page": "node tools/repro/check-page.mjs"
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
