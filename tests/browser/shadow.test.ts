@@ -118,6 +118,30 @@ describe("shadow roots", () => {
     expect((await indicator(page)).violations).toEqual([]);
   });
 
+  it.each([
+    ["setHTMLUnsafe", false],
+    ["a clone of a clonable root", true],
+  ])("hides a root whose host is below the added node, made by %s", async (_name, clone) => {
+    const page = await openPage("/page/inner");
+    await page.evaluate((cloned) => {
+      const html = '<p><span id="deep-host"><template shadowrootmode="open" shadowrootclonable><img id="deep-img" src="/img?w=200&h=150"></template></span></p>';
+      const wrap = document.createElement("section");
+      if (cloned) {
+        const source = document.createElement("section");
+        source.setHTMLUnsafe(html);
+        wrap.append(...[...source.childNodes].map((node) => node.cloneNode(true)));
+      } else {
+        wrap.setHTMLUnsafe(html);
+      }
+      (window as unknown as { __iv: { watch(root: ShadowRoot): void } }).__iv.watch(wrap.querySelector("#deep-host")!.shadowRoot!);
+      document.body.append(wrap);
+    }, clone);
+    await waitImagesCompleteDeep(page);
+    expect(await isHiddenDeep(page, "deep-img")).toBe(true);
+    expect(await redPixels(browser, page, await boxesDeep(page, ["deep-img"]))).toEqual([0]);
+    expect((await indicator(page)).violations).toEqual([]);
+  });
+
   it("releases a small image in a root and hides it again in the frame it grows past the limit", async () => {
     const page = await openPage("/page/shadow-grow");
     await waitImagesCompleteDeep(page);

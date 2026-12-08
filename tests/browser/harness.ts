@@ -13,6 +13,8 @@ export interface Browser {
   reset(): Promise<void>;
   writeSettings(settings: Partial<Settings>, exceptions?: string[]): Promise<void>;
   writeRaw(value: unknown): Promise<void>;
+  activeTabId(): Promise<number>;
+  openExtensionPage(path: string, targetTabId?: number): Promise<Page>;
   close(): Promise<void>;
   dialogs: string[];
 }
@@ -37,24 +39,41 @@ export async function launch(): Promise<Browser> {
     return context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   }
 
+  async function newPage(): Promise<Page> {
+    const page = await context.newPage();
+    page.on("dialog", (dialog) => {
+      dialogs.push(`${dialog.type()}: ${dialog.message()}`);
+      void dialog.dismiss();
+    });
+    return page;
+  }
+
   return {
     context,
     dialogs,
     serviceWorker,
-    async newPage() {
-      const page = await context.newPage();
-      page.on("dialog", (dialog) => {
-        dialogs.push(`${dialog.type()}: ${dialog.message()}`);
-        void dialog.dismiss();
-      });
-      return page;
-    },
+    newPage,
     async reset() {
       await Promise.all(context.pages().map((page) => page.close()));
       const worker = await serviceWorker();
-      await worker.evaluate(() => chrome.storage.local.clear());
+      // Closing a paused tab makes the service worker drop its record, and the record goes last.
+      await worker.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            const check = async () => {
+              const keys = Object.keys(await chrome.storage.session.get(null));
+              if (!keys.some((key) => /^pause\.\d+$/.test(key))) {
+                chrome.storage.onChanged.removeListener(check);
+                resolve();
+              }
+            };
+            chrome.storage.onChanged.addListener(check);
+            void check();
+          }),
+      );
+      await worker.evaluate(() => Promise.all([chrome.storage.local.clear(), chrome.storage.session.clear()]));
       revision = 0;
-      const left = await worker.evaluate(() => chrome.storage.local.get(null));
+      const left = await worker.evaluate(async () => ({ ...(await chrome.storage.local.get(null)), ...(await chrome.storage.session.get(null)) }));
       if (Object.keys(left).length !== 0) throw new Error(`storage not empty after reset: ${JSON.stringify(left)}`);
     },
     async writeSettings(settings, exceptions = []) {
@@ -64,6 +83,26 @@ export async function launch(): Promise<Browser> {
     },
     async writeRaw(value) {
       await (await serviceWorker()).evaluate(([key, stored]) => chrome.storage.local.set({ [key]: stored }), [STORAGE_KEY, value] as const);
+    },
+    async activeTabId() {
+      const id = await (await serviceWorker()).evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id);
+      if (id === undefined) throw new Error("no active tab");
+      return id;
+    },
+    // The real popup cannot be driven (it is not a page Playwright sees), so popup.html opens as a
+    // tab; with a target, its query for the active tab answers with that tab, and everything else
+    // stays real.
+    async openExtensionPage(path, targetTabId) {
+      const worker = await serviceWorker();
+      const origin = `chrome-extension://${new URL(worker.url()).host}`;
+      const page = await newPage();
+      if (targetTabId !== undefined) {
+        await page.addInitScript((id: number) => {
+          chrome.tabs.query = (async () => [{ id }]) as unknown as typeof chrome.tabs.query;
+        }, targetTabId);
+      }
+      await page.goto(`${origin}/${path}`);
+      return page;
     },
     async close() {
       // Close once, give it a few seconds, then let Playwright kill the process.

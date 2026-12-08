@@ -49,6 +49,13 @@ export function canHostShadow(localName: string): boolean {
   return localName.includes("-") || BUILTIN_HOSTS.has(localName);
 }
 
+// The elements of one batch of additions to walk so that each added subtree is walked once: a child
+// added with its parent is inside the parent's subtree.
+export function subtreeTops<T extends { parentElement: T | null }>(added: readonly T[]): T[] {
+  const set = new Set(added);
+  return [...set].filter((element) => element.parentElement === null || !set.has(element.parentElement));
+}
+
 // The list to assign so that sheet comes first, or null when it already does. Inside a root, layers
 // declared in earlier adopted sheets win for !important rules (D-029).
 export function sheetFirst<T>(list: readonly T[], sheet: T): T[] | null {

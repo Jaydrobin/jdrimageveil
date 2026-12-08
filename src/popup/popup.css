@@ -1,0 +1,51 @@
+body {
+  inline-size: 320px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--line);
+}
+
+header h1 {
+  flex: 1;
+  font-size: 14px;
+}
+
+section {
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+section:last-child {
+  border-block-end: none;
+}
+
+.row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#error {
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--line);
+}
+
+.place {
+  font-weight: 600;
+}
+
+#site button {
+  align-self: flex-start;
+}

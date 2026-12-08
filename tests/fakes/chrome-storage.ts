@@ -1,3 +1,4 @@
+import type { SessionAreaLike } from "../../src/storage/pause";
 import type { ChangeEventLike, LockManagerLike, StorageAreaLike, StorageChanges } from "../../src/storage/store";
 
 type ChangeListener = (changes: StorageChanges, areaName: string) => void;
@@ -112,4 +113,36 @@ export class FakeLockManager implements LockManagerLike {
     );
     return result;
   }
+}
+
+type Listener = (changes: StorageChanges, areaName: string) => void;
+
+// In-memory chrome.storage.session with change events.
+export function fakeSession() {
+  const data = new Map<string, unknown>();
+  const listeners = new Set<Listener>();
+  const emit = (changes: StorageChanges) => listeners.forEach((listener) => listener(changes, "session"));
+  const area: SessionAreaLike = {
+    async get(keys) {
+      return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, structuredClone(data.get(key))]));
+    },
+    async set(items) {
+      const changes: StorageChanges = {};
+      for (const [key, value] of Object.entries(items)) {
+        changes[key] = { oldValue: data.get(key), newValue: structuredClone(value) };
+        data.set(key, structuredClone(value));
+      }
+      emit(changes);
+    },
+    async remove(keys) {
+      const changes: StorageChanges = {};
+      for (const key of keys) {
+        if (!data.has(key)) continue;
+        changes[key] = { oldValue: data.get(key) };
+        data.delete(key);
+      }
+      emit(changes);
+    },
+  };
+  return { area, data, onChanged: { addListener: (l: Listener) => listeners.add(l), removeListener: (l: Listener) => listeners.delete(l) } };
 }

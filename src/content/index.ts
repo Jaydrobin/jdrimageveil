@@ -1,7 +1,10 @@
 import { defaultStore } from "../storage/store";
 import { DEFAULT_SETTINGS, type PreviewKey, type Snapshot } from "../storage/schema";
-import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
+import { backgroundKind, bgTokens, canHostShadow, classify, cssBoxSize, hasCustomProperty, hasHiddenImage, hidingTopUrl, isBare, isFrameName, isPreviewKey, modeFor, modifierHeld, pickPreview, OFF, PARTS, PENDING, sameMode, sameStyle, sheetFirst, styleFor, subtreeTops, type Mode, type Part, type PartInfo, type Size, type StyleView } from "./classify";
 import { ACK, OFFER, READY, ROOT_EVENT } from "./channel";
+import { isPauseNotice, isPauseState, isWhereRequest, type PauseQuery, type WhereAnswer } from "../shared/messages";
+import { pauseSite } from "../storage/pause";
+import { createPauseTracker } from "./pause";
 import hidingCss from "./content.css";
 import { Registry } from "./roots";
 
@@ -503,6 +506,14 @@ function checkHost(element: Element): void {
   if (canHostShadow(element.localName)) registerHost(element);
 }
 
+// Roots made without attachShadow (setHTMLUnsafe, clones of clonable roots) can sit on any host in an
+// added subtree, and no mutation reports them.
+function checkHostsIn(element: Element): void {
+  checkHost(element);
+  if (element.firstElementChild === null) return;
+  for (const inner of element.querySelectorAll("*")) checkHost(inner);
+}
+
 // The parser attaches a declarative root when it reaches <template shadowrootmode>, and nothing
 // reports it. When it stops inside a host before the template, the host is among the elements it
 // still has open: the last node added to the document and that node's ancestors. While the document
@@ -594,6 +605,7 @@ const mutationObserver = new MutationObserver((records) => {
   for (const element of parserOpen) askOpen(element);
   let last: Node | null = null;
   let foreign = false;
+  const addedElements: Element[] = [];
   for (const record of records) {
     if (record.type === "childList") {
       foreign = true;
@@ -605,7 +617,7 @@ const mutationObserver = new MutationObserver((records) => {
       for (const node of record.addedNodes) {
         forEachReleasable(node, added);
         if (node.nodeType === Node.ELEMENT_NODE) addedForBackgrounds(node as Element, covered);
-        if (tracking && node.nodeType === Node.ELEMENT_NODE) checkHost(node as Element);
+        if (tracking && node.nodeType === Node.ELEMENT_NODE) addedElements.push(node as Element);
         if (inDocument) last = node;
       }
       for (const node of record.removedNodes) if (isSheetOwner(node)) queueRescan(record.target.getRootNode());
@@ -627,6 +639,8 @@ const mutationObserver = new MutationObserver((records) => {
       }
     }
   }
+  // When a batch is read, its elements already hold the children added after them in the same batch.
+  for (const element of subtreeTops(addedElements)) checkHostsIn(element);
   if (tracking && last !== null) setParserOpen(document.readyState === "loading" ? nextOpen(last) : []);
   // Style read in this frame's classification may be stale once the page has changed the DOM.
   if (foreign) freshlyRead.clear();
@@ -907,21 +921,65 @@ function setStyle(next: StyleView): void {
   }
 }
 
+// The popup and the service worker learn the tab's address from its top frame (D-041); the listener
+// lives in the isolated world, so the page cannot answer for it.
+if (window === window.top) {
+  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse: (answer: WhereAnswer) => void) => {
+    if (isWhereRequest(message)) sendResponse({ url: location.href });
+  });
+}
+
 if (topUrl === null) {
   setMode(OFF);
 } else {
   const store = defaultStore();
-  const apply = (snapshot: Snapshot) => {
+  let snapshot: Snapshot | undefined;
+  // Tab pause (D-042): hiding starts from the settings alone and turns off when the service worker
+  // says the tab is paused; an answer that never comes leaves hiding on (D-008).
+  const pause = createPauseTracker();
+  // The settings and the pause meet here only, so every change of either ends a preview (D-039).
+  const refresh = () => {
+    if (snapshot === undefined) return;
     endPreview();
     setStyle(styleFor(snapshot.settings));
-    setMode(modeFor(snapshot, topUrl));
+    setMode(pause.paused ? OFF : modeFor(snapshot, topUrl));
     previewKey = mode.kind === "on" ? snapshot.settings.previewKey : null;
   };
+  const apply = (next: Snapshot) => {
+    snapshot = next;
+    refresh();
+  };
+  // The top address now: a page that is not a website is paused by its whole address, which
+  // history.pushState can change after this script started.
+  const currentTopUrl = () => hidingTopUrl(window) ?? topUrl;
+  const askPause = () => {
+    const query: PauseQuery = { type: "pause?", topUrl: currentTopUrl() };
+    // A script left behind by a reloaded extension throws here instead of rejecting.
+    try {
+      chrome.runtime.sendMessage(query).then(
+        (answer: unknown) => {
+          if (isPauseState(answer) && pause.answer(answer)) refresh();
+        },
+        () => undefined,
+      );
+    } catch {
+      // Hiding stays on: a page back from the cache forgot its pause first.
+    }
+  };
+  chrome.runtime.onMessage.addListener((message: unknown) => {
+    if (!isPauseNotice(message)) return;
+    const step = pause.notice(message, pauseSite(currentTopUrl()));
+    if (step === "changed") refresh();
+    else if (step === "ask") askPause();
+  });
   let unwatch = store.watch(apply);
-  // Change events may not reach a page while it sits in the back/forward cache.
+  askPause();
+  // Change events and pause notices may not reach a page while it sits in the back/forward cache.
   addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
+    if (pause.forget()) refresh();
     unwatch();
     unwatch = store.watch(apply);
+    askPause();
   });
 }
