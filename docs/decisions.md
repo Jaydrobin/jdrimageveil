@@ -46,6 +46,6 @@ D-043 | 2026-12-07 | active | Tab pause ends when the tab's top document leaves 
 D-044 | 2026-12-07 | active | Options apply on change; the blur slider and color picker write once on release | docs/design/extension-ui.md
 D-045 | 2026-12-07 | active | backgroundColor gets no options control while no style uses it (D-037) | docs/design/extension-ui.md
 D-046 | 2026-12-07 | active | Typed exceptions accept wildcards on public suffixes; no built-in suffix list | docs/design/extension-ui.md
-D-047 | 2026-12-07 | active | Commands toggle-hiding Alt+Shift+H and toggle-tab-pause Alt+Shift+P (MacCtrl on macOS); the badge shows global off and a paused tab | docs/design/extension-ui.md
+D-047 | 2026-12-07 | active | Commands toggle-hiding Alt+Shift+H and toggle-tab-pause Alt+Shift+J (MacCtrl on macOS); the badge shows global off and a paused tab | docs/design/extension-ui.md
 D-048 | 2026-12-07 | active | The popup removes only exact-host exceptions; a site excepted only by a wildcard shows the entry and links to the options page | docs/design/extension-ui.md
 D-049 | 2026-12-07 | active | Icon: veiled frame in src/icons/icon.svg, rendered to committed 16/32/48/128 PNGs by tools/make-icons.mjs with Playwright's Chromium | docs/design/extension-ui.md

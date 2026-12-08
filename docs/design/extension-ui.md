@@ -31,6 +31,7 @@ Sources: probes run in this container on Chromium 158 (HeadlessChrome/158.0.0.0)
 | Headless Chromium on Linux takes its UI language from the `LANGUAGE` environment variable; `--lang` alone leaves it en-US | probe |
 | chrome.i18n has no plural or particle syntax; placeholders are `$name$` defined per message | Chrome i18n docs |
 | Extension commands need Ctrl or Alt (Command or MacCtrl on macOS) plus a key; a suggested key that Chrome or another extension already uses is left unassigned without an error, and the user rebinds it at chrome://extensions/shortcuts | Chrome commands docs (from memory); Chrome's shortcut list could not be fetched from this container, so conflicts are an assumption (user check) |
+| Chromium on Linux leaves Alt+Shift+P, X and Z unassigned and assigns Alt+Shift+H, J, K, L, O, U, Y, G and V | probe (`chrome.commands.getAll` after loading builds with each key); Windows and macOS not probed (user check) |
 | A command's listener runs with `activeTab` granted for the active tab and receives that tab | Chrome commands docs (from memory) |
 | TypeScript 7 (the repository's compiler) ships no JavaScript API, so a test cannot walk UI code as a syntax tree | checked (node_modules/typescript has only tsc.js and getExePath) |
 
@@ -70,7 +71,7 @@ Pausing a tab turns hiding off in every frame of that tab and in no other tab. T
 
 ## Shortcuts and badge
 
-- `commands` in the manifest: `toggle-hiding` (global on/off, suggested Alt+Shift+H, macOS MacCtrl+Shift+H) and `toggle-tab-pause` (current tab, suggested Alt+Shift+P, macOS MacCtrl+Shift+P). Their descriptions are message keys. The service worker handles both: global toggles `enabled` through the store; tab pause asks the tab's top frame for its URL and toggles as the popup does. A tab where no content script answers is left alone.
+- `commands` in the manifest: `toggle-hiding` (global on/off, suggested Alt+Shift+H, macOS MacCtrl+Shift+H) and `toggle-tab-pause` (current tab, suggested Alt+Shift+J, macOS MacCtrl+Shift+J, the key next to H so the two sit together). Their descriptions are message keys. The service worker handles both: global toggles `enabled` through the store; tab pause asks the tab's top frame for its URL and toggles as the popup does. A tab where no content script answers is left alone.
 - The popup shows the bound keys from `chrome.commands.getAll()` (or "not set") and the options page links to chrome://extensions/shortcuts.
 - Badge: while global hiding is off, every tab shows `badgeOff` (ko "끔", en "OFF"); a paused tab shows `badgePaused` (ko "멈춤", en "II") on its own tab. The global badge is set when the service worker starts and on every settings change; the tab badge is set when a pause starts and again when the paused tab's new top document asks (Chrome clears tab badges on navigation, see Platform facts), and removed when the pause ends, when the tab's badge color goes back to the global one, since a tab's color outlives its text.
 
@@ -100,7 +101,7 @@ Fixed width 320 px, height follows its content; system font; `color-scheme: ligh
 │ 이 탭 일시정지                  [  ○] │  switch; disabled when hiding is off for this tab anyway,
 │                                      │  enabled while the tab is paused, even on a page where the extension does not run
 ├──────────────────────────────────────┤
-│ 단축키: 전체 Alt+Shift+H · 이 탭 Alt+Shift+P │  from chrome.commands.getAll
+│ 단축키: 전체 Alt+Shift+H · 이 탭 Alt+Shift+J │  from chrome.commands.getAll
 └──────────────────────────────────────┘
 ```
 
@@ -131,7 +132,7 @@ Errors from the store appear as one line under the header (role=alert): newer sc
   intra.example.com                 [삭제]
 ─ 단축키 ───────────────────────────────────
   전체 가림 켜기/끄기  Alt+Shift+H
-  이 탭 일시정지       Alt+Shift+P     [단축키 바꾸기] → chrome://extensions/shortcuts
+  이 탭 일시정지       Alt+Shift+J     [단축키 바꾸기] → chrome://extensions/shortcuts
 ```
 
 - Controls apply on change: radio, checkbox and select write when changed; the blur slider shows its value while dragging (`input`) and writes once on release (`change`); the size field writes on `change` (Enter or leaving the field) when valid, and shows the stored value back when not; the color input writes on `change`, which Chrome fires when the picker closes. The store skips writes that change nothing. So a drag or a picker session costs one write, one revision and one restyle of open tabs.
@@ -167,7 +168,7 @@ Fix: after reading a callback's records, the callback checks every element that 
 The popup is opened as a tab (`chrome-extension://<id>/popup.html`); an init script injected into that page replaces `chrome.tabs.query` with one that returns the target tab's real id, the stand-in the browser-scripts guide allows for UI the script cannot drive. Everything else (messages, store, session area, content scripts) is real.
 
 - Popup: add the current site as an exception → that tab turns off, another site's tab stays hidden; remove → hidden again; global switch → every open tab turns off and on; a chrome:// tab shows the unavailable state; a wildcard-only match shows the entry and no remove button.
-- Pause: tabs A and B on the same host; pause A → A off, B hidden; a new same-origin iframe in A is off; a reload of A stays off; A navigating to another host is hidden and its record is gone, and so is the record of a tab that went to a browser page, which stays hidden when it comes back; pause off → A hidden at once (the html off attribute is gone in the same answer) and a preview in progress ended.
+- Pause: tabs A and B on the same host; pause A → A off, B hidden; a new same-origin iframe in A is off; a reload of A stays off; A navigating to another host is hidden and its record is gone, and so is the record of a tab that went to a browser page, which stays hidden when it comes back; pause off → A hidden at once (the html off attribute is gone in the same answer) and a preview in progress ended; both commands are bound to their suggested keys.
 - Options: style, blur strength, solid color, icon limit and preview key changed on the page reach an open tab's html attributes and values; a mouse drag of the blur slider writes once, and after a drag released where it began the slider still follows stored changes; a typed wildcard entry turns a subdomain's tab off; an invalid entry shows its message and writes nothing; an entry already listed writes nothing, clears the field and stays highlighted until the user types; a write from the popup shows in an open options page without reload.
 - Shadow: an added subtree with a declarative and a cloned root one level down hides the media in them.
 - Screens (looked at, not asserted): popup and options page in ko and en (`LANGUAGE`, one browser per language), light and dark (`emulateMedia`), options at 1280, 601 and 599 px; popup at its 320 px.

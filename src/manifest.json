@@ -67,8 +67,8 @@
     },
     "toggle-tab-pause": {
       "suggested_key": {
-        "default": "Alt+Shift+P",
-        "mac": "MacCtrl+Shift+P"
+        "default": "Alt+Shift+J",
+        "mac": "MacCtrl+Shift+J"
       },
       "description": "__MSG_commandToggleTabPause__"
     }

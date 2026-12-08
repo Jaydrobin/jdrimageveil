@@ -141,6 +141,14 @@ describe("tab pause", () => {
     await a.keyboard.up("Alt");
   });
 
+  it("binds both shortcuts to their suggested keys", async () => {
+    const worker = await browser.serviceWorker();
+    const commands = await worker.evaluate(() => chrome.commands.getAll());
+    const keys = Object.fromEntries(commands.map((command) => [command.name, command.shortcut]));
+    // Chromium leaves a suggested key it refuses unassigned without an error.
+    expect(keys).toMatchObject({ "toggle-hiding": "Alt+Shift+H", "toggle-tab-pause": "Alt+Shift+J" });
+  });
+
   it("shows the off badge on every tab while hiding is off everywhere", async () => {
     const a = await openAt(server.url("localhost", "/page/inner"));
     expect(await badge()).toBe("");
