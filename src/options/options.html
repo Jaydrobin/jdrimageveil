@@ -101,7 +101,45 @@
         </div>
         <div><button id="change-shortcuts" type="button" class="secondary" data-i18n="optionsChangeShortcuts"></button></div>
       </section>
+      <section aria-labelledby="backup-heading">
+        <h2 id="backup-heading" data-i18n="optionsBackupHeading"></h2>
+        <div class="actions">
+          <button id="export" type="button" class="secondary" data-i18n="optionsExport"></button>
+          <button id="import" type="button" class="secondary" data-i18n="optionsImport"></button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden />
+        </div>
+        <p class="note" data-i18n="optionsExportHelp"></p>
+        <p class="note" data-i18n="optionsImportHelp"></p>
+        <p id="backup-error" class="error" role="alert" hidden></p>
+        <p id="backup-status" role="status" hidden></p>
+        <div id="preview" class="preview" role="region" aria-labelledby="backup-preview-heading" hidden>
+          <h3 id="backup-preview-heading" data-i18n="backupPreviewHeading"></h3>
+          <p id="preview-exported-at" class="note" hidden></p>
+          <p id="preview-version" class="note" hidden></p>
+          <p id="preview-settings-count"></p>
+          <ul id="preview-settings"></ul>
+          <p id="preview-exceptions"></p>
+          <details id="preview-removed-box">
+            <summary data-i18n="backupPreviewRemovedList"></summary>
+            <ul id="preview-removed" class="entries"></ul>
+          </details>
+          <details id="preview-added-box">
+            <summary data-i18n="backupPreviewAddedList"></summary>
+            <ul id="preview-added" class="entries"></ul>
+          </details>
+          <p id="preview-warning" class="warning" data-i18n="backupPreviewWarning"></p>
+          <p id="preview-same" data-i18n="backupPreviewSame"></p>
+          <div class="actions">
+            <button id="preview-confirm" type="button" data-i18n="backupConfirm"></button>
+            <button id="preview-cancel" type="button" class="secondary" data-i18n="backupCancel"></button>
+            <button id="preview-close" type="button" class="secondary" data-i18n="backupClose"></button>
+          </div>
+        </div>
+      </section>
     </main>
+    <footer>
+      <p id="version" class="note"></p>
+    </footer>
     <script src="options.js"></script>
   </body>
 </html>

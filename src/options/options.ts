@@ -1,8 +1,10 @@
 import { TOGGLE_HIDING, TOGGLE_TAB_PAUSE } from "../background/commands";
+import { backupFileName, backupText, type BackupParseResult, type ParsedBackup } from "../storage/backup";
 import { DEFAULT_SETTINGS, type HidingStyle, type PreviewKey, type Settings, type Snapshot } from "../storage/schema";
 import { defaultStore, StorageError } from "../storage/store";
 import { errorText } from "../ui/errors";
-import { formatNumber, localize, msg, plural, text } from "../ui/i18n";
+import { formatNumber, langTag, localize, msg, plural, text } from "../ui/i18n";
+import { applyImport, backupErrorText, importPreview, readBackupFile, SETTING_NAMES, settingValueText, type BackupMessage, type ImportPreview, type SettingChange } from "./backup";
 import { alreadyListed, BLUR_RANGE, displayOrder, ICON_MAX_RANGE, parseWholeNumber } from "./model";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,6 +27,12 @@ const exceptionInput = byId<HTMLInputElement>("exception-input");
 const inputError = byId<HTMLParagraphElement>("input-error");
 const exceptionCount = byId<HTMLParagraphElement>("exception-count");
 const exceptionList = byId<HTMLUListElement>("exceptions");
+const exportButton = byId<HTMLButtonElement>("export");
+const importButton = byId<HTMLButtonElement>("import");
+const importFile = byId<HTMLInputElement>("import-file");
+const backupError = byId<HTMLParagraphElement>("backup-error");
+const backupStatus = byId<HTMLParagraphElement>("backup-status");
+const preview = byId<HTMLDivElement>("preview");
 
 localize(document);
 blur.min = String(BLUR_RANGE.min);
@@ -32,12 +40,21 @@ blur.max = String(BLUR_RANGE.max);
 iconMax.min = String(ICON_MAX_RANGE.min);
 iconMax.max = String(ICON_MAX_RANGE.max);
 iconMaxError.textContent = msg("optionsIconMaxRange", formatNumber(ICON_MAX_RANGE.min), formatNumber(ICON_MAX_RANGE.max));
+const extensionVersion = chrome.runtime.getManifest().version;
+byId<HTMLParagraphElement>("version").textContent = msg("optionsVersion", extensionVersion);
 
 const store = defaultStore();
 let snapshot: Snapshot | undefined;
 // While the slider is being dragged, the stored value must not jump it back.
 let dragging = false;
 let highlighted: string | null = null;
+// A picked file waiting for confirmation; its preview follows every stored change.
+let pending: ParsedBackup | null = null;
+let shownPreview: ImportPreview | null = null;
+// Only the latest pick counts: an earlier file may finish reading after a later one.
+let picks = 0;
+// A second click while the import is written would apply the same preview again and report a conflict.
+let importing = false;
 
 function showBlur(px: number): void {
   blurValue.textContent = msg("optionsBlurValue", formatNumber(px));
@@ -50,7 +67,11 @@ function render(): void {
   for (const control of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input, select, button")) {
     control.disabled = locked;
   }
-  if (locked) showError(new StorageError("newer-schema"));
+  if (locked) {
+    showError(new StorageError("newer-schema"));
+    // Nothing can be imported over a newer build's data, and the diff against defaults would mislead.
+    pending = null;
+  }
 
   enabled.checked = settings.enabled;
   for (const radio of styles) radio.checked = radio.value === settings.style;
@@ -90,6 +111,69 @@ function render(): void {
       return item;
     }),
   );
+  renderPreview();
+}
+
+function renderPreview(): void {
+  shownPreview = pending !== null && snapshot !== undefined ? importPreview(snapshot, pending) : null;
+  preview.hidden = shownPreview === null;
+  if (shownPreview === null) return;
+  const { backup, settings, added, removed, unchanged } = shownPreview;
+  const exportedAt = byId<HTMLParagraphElement>("preview-exported-at");
+  exportedAt.hidden = backup.exportedAt === null;
+  if (backup.exportedAt !== null) {
+    const time = new Intl.DateTimeFormat(langTag(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(backup.exportedAt));
+    exportedAt.textContent = msg("backupPreviewExportedAt", time);
+  }
+  const version = byId<HTMLParagraphElement>("preview-version");
+  version.hidden = backup.extensionVersion === null;
+  if (backup.extensionVersion !== null) version.textContent = msg("backupPreviewVersion", backup.extensionVersion);
+
+  byId<HTMLParagraphElement>("preview-settings-count").textContent =
+    settings.length === 0 ? msg("backupPreviewNoSettings") : plural("backupPreviewSettings", settings.length);
+  byId<HTMLUListElement>("preview-settings").replaceChildren(...settings.map(changeItem));
+  byId<HTMLParagraphElement>("preview-exceptions").textContent = msg("backupPreviewExceptions", formatNumber(added.length), formatNumber(removed.length));
+  // What the user loses comes first.
+  fillEntries("preview-removed", removed);
+  fillEntries("preview-added", added);
+  byId<HTMLParagraphElement>("preview-warning").hidden = unchanged;
+  byId<HTMLParagraphElement>("preview-same").hidden = !unchanged;
+  byId<HTMLButtonElement>("preview-confirm").hidden = unchanged;
+  byId<HTMLButtonElement>("preview-cancel").hidden = unchanged;
+  byId<HTMLButtonElement>("preview-close").hidden = !unchanged;
+}
+
+function changeItem(change: SettingChange): HTMLLIElement {
+  const item = document.createElement("li");
+  const value = (side: "from" | "to") => {
+    const shown = settingValueText(change, side);
+    return "raw" in shown ? shown.raw : text(shown);
+  };
+  item.textContent = msg("backupPreviewChange", msg(SETTING_NAMES[change.key]), value("from"), value("to"));
+  return item;
+}
+
+function fillEntries(id: string, entries: string[]): void {
+  const list = byId<HTMLUListElement>(id);
+  (list.parentElement as HTMLDetailsElement).hidden = entries.length === 0;
+  list.replaceChildren(
+    ...entries.map((entry) => {
+      const item = document.createElement("li");
+      item.textContent = entry;
+      return item;
+    }),
+  );
+}
+
+function backupMessageText(message: BackupMessage): string {
+  return "nested" in message ? msg(message.nested, text(message.entry), text(message.inner)) : text(message);
+}
+
+function showBackupMessage(message: BackupMessage | null, status: string | null = null): void {
+  backupError.hidden = message === null;
+  if (message !== null) backupError.textContent = backupMessageText(message);
+  backupStatus.hidden = status === null;
+  if (status !== null) backupStatus.textContent = status;
 }
 
 function showError(error: unknown): void {
@@ -181,6 +265,79 @@ exceptionInput.addEventListener("input", () => {
   highlighted = null;
   render();
 });
+
+exportButton.addEventListener("click", () => {
+  showBackupMessage(null);
+  void store.read().then(
+    (current) => {
+      const now = new Date();
+      const content = backupText(current, { exportedAt: now, extensionVersion });
+      if (content === null) {
+        showBackupMessage(current.status === "newer" ? errorText(new StorageError("newer-schema")) : { key: "backupExportUnavailable", args: [] });
+        return;
+      }
+      const name = backupFileName(now);
+      const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      // The download reads the blob after the click returns; revoking at once can fail it.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      showBackupMessage(null, msg("backupExported", name));
+    },
+    (error: unknown) => showBackupMessage(errorText(error)),
+  );
+});
+
+importButton.addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", () => {
+  const file = importFile.files?.[0];
+  // The same file picked again must fire change again.
+  importFile.value = "";
+  if (file === undefined) return;
+  showBackupMessage(null);
+  pending = null;
+  renderPreview();
+  const pick = ++picks;
+  void readBackupFile(file)
+    .catch((): BackupParseResult => ({ ok: false, error: { reason: "read-failed" } }))
+    .then((result) => {
+      if (pick !== picks) return;
+      if (!result.ok) {
+        showBackupMessage(backupErrorText(result.error));
+        return;
+      }
+      pending = result.backup;
+      renderPreview();
+      preview.scrollIntoView({ block: "nearest" });
+    });
+});
+
+byId<HTMLButtonElement>("preview-confirm").addEventListener("click", () => {
+  if (shownPreview === null || importing) return;
+  importing = true;
+  const applied = shownPreview.backup;
+  void applyImport(store, shownPreview)
+    .then(
+      () => {
+        // A file picked while this one was written keeps its own preview.
+        if (pending === applied) pending = null;
+        renderPreview();
+        showBackupMessage(null, msg("backupImported"));
+      },
+      // stale-revision included: the stored change that caused it re-renders the preview when it arrives.
+      (error: unknown) => showBackupMessage(errorText(error)),
+    )
+    .finally(() => (importing = false));
+});
+for (const id of ["preview-cancel", "preview-close"]) {
+  byId<HTMLButtonElement>(id).addEventListener("click", () => {
+    pending = null;
+    renderPreview();
+    showBackupMessage(null);
+  });
+}
 
 // Chrome keeps the bound keys; they change only at chrome://extensions/shortcuts.
 function showShortcuts(): void {

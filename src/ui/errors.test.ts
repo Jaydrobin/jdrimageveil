@@ -12,7 +12,7 @@ describe("errorText", () => {
     [new StorageError("invalid-value"), "errorInvalidValue", []],
     [new StorageError("invalid-value", "constructor"), "errorInvalidValue", []],
     [new StorageError("write-failed", "QUOTA_BYTES"), "errorWriteFailed", []],
-    [new StorageError("stale-revision"), "errorWriteFailed", []],
+    [new StorageError("stale-revision"), "errorStaleRevision", []],
     [new Error("boom"), "errorWriteFailed", []],
   ])("maps %s", (error, key, args) => {
     expect(errorText(error)).toEqual({ key, args });

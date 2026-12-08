@@ -49,3 +49,9 @@ D-046 | 2026-12-07 | active | Typed exceptions accept wildcards on public suffix
 D-047 | 2026-12-07 | active | Commands toggle-hiding Alt+Shift+H and toggle-tab-pause Alt+Shift+J (MacCtrl on macOS); the badge shows global off and a paused tab | PR #8
 D-048 | 2026-12-07 | active | The popup removes only exact-host exceptions; a site excepted only by a wildcard shows the entry and links to the options page | PR #8
 D-049 | 2026-12-07 | active | Icon: veiled frame in src/icons/icon.svg, rendered to committed 16/32/48/128 PNGs by tools/make-icons.mjs with Playwright's Chromium | PR #8
+D-050 | 2026-12-08 | active | Backup file: JSON with format marker, formatVersion 1 (apart from schemaVersion), exportedAt, extensionVersion, all settings, exceptions | PR #9
+D-051 | 2026-12-08 | active | Import replaces all settings and exceptions after a preview of the changes and a confirmation, through replace with the preview's revision | PR #9
+D-052 | 2026-12-08 | active | Import refuses the whole file on newer formatVersion, missing or invalid setting or entry, >1000 entries or >1 MiB; unknown fields ignored | PR #9
+D-053 | 2026-12-08 | active | Export: image-veil-backup-YYYY-MM-DD.json via blob: link on options page, no downloads permission; refused for newer or unreadable data | PR #9
+D-054 | 2026-12-08 | active | First release is 0.1.0; colleagues get a zip of dist/; no manifest key, so the ID follows the folder and updates go into the same folder | PR #9
+D-055 | 2026-12-08 | active | README.md and docs/release-checklist.md are English originals with Korean translations in docs/ko/, checked by tools/check_translations.py | PR #9

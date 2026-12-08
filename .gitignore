@@ -19,3 +19,7 @@ Thumbs.db
 # Dependencies and build output
 node_modules/
 dist/
+
+# Exported settings backups (real user data) and zipped builds for colleagues
+image-veil-backup*.json
+image-veil-*.zip

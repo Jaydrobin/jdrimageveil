@@ -29,6 +29,8 @@ export function errorText(error: unknown): Text {
       return { key: "errorNewerSchema", args: [] };
     case "too-many-exceptions":
       return { key: "errorTooManyExceptions", args: [MAX_EXCEPTIONS] };
+    case "stale-revision":
+      return { key: "errorStaleRevision", args: [] };
     case "invalid-value":
       return Object.hasOwn(INPUT_ERRORS, error.message) ? inputErrorText(error.message as ExceptionInputError) : { key: "errorInvalidValue", args: [] };
     default:

@@ -75,7 +75,7 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 ## 7. Conventions and context
 
 - The source of the conventions is this file and the guides under docs/guides/. Entry files for each tool (instruction files read by tools that do not read AGENTS.md on their own; the list is ENTRY_FILES in tools/check_size.py) hold only the instruction to read AGENTS.md, never rules. Even when a tool has its own features such as skills or rules, do not copy the guides into them.
-- Korean translations of this file and of the guides live in docs/ko/ for people to read. The English files are authoritative. Change the matching translation in the same commit as the English file; tools/check_translations.py checks that each pair has the same headings and list items per section.
+- Korean translations of this file, the guides, README.md and docs/release-checklist.md live in docs/ko/ for people to read. The English files are authoritative. Change the matching translation in the same commit as the English file; tools/check_translations.py checks that each pair has the same headings and list items per section.
 - Keep this file within the character limit written in the size test (tools/check_size.py). This limit and the index-line limit of principle 3 are checked by a fast test that counts Unicode characters, not bytes. The same test checks the character limit of the entry files and, for tools that read instruction files only up to a fixed number of bytes, that this file fits in those bytes. Changing a character limit weakens a test, so the user decides it.
 - This file holds the rules that apply to every task (order of authority, prohibitions, invariants). Procedures used only for a particular grade or situation go in a guide at docs/guides/<name>.md, and this file gets one line saying when to read it, with its path.
 - Adding a rule to the conventions (this file and the guides) is a decision. Add an index entry as principle 3 says, with the PR or issue of the incident or requirement that produced the rule in the link column. Apply the rule only to the grade or path where the incident happened, and if a test can prevent the same incident, add the test instead of the rule.
@@ -111,7 +111,7 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 - Pre-commit checklist:
   - The diff holds no secrets, real user data or real exported backup files.
   - Comments follow principle 2, and comments affected by the change are updated.
-  - Changed English convention files have their docs/ko/ translation changed in the same commit.
+  - Changed English files that have a docs/ko/ translation have it changed in the same commit.
   - A new or changed dependency was approved and recorded as a decision entry, and package-lock.json changes with it.
   - A change to permissions, host_permissions, content_scripts, content_security_policy or web_accessible_resources in src/manifest.json makes the task Risky.
   - `npm run build` succeeds.
@@ -121,7 +121,7 @@ Writing conventions for the Image Veil repository. Follow this file in every tas
 Places where defects hide easily, and why.
 
 - src/manifest.json permissions, host_permissions, content_scripts, content_security_policy and web_accessible_resources: they are the security promise users accept at install, and a widened permission or exposed resource is easy to miss in a diff.
-- Storage code (src/storage/) and the export/import file format (planned under src/storage/): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
+- Storage code (src/storage/) and the export/import file format (src/storage/backup.ts): they touch the stored data format and data loss; data and backup files from earlier versions must keep opening.
 - The page-hiding path of the content scripts (src/content/), including the CSS injected at document_start and the logic that exempts small icons or reveals on Alt+hover: a defect shows as an image exposed for a moment, depends on timing and page structure, and passes unit tests easily.
 - Exception-list domain matching (src/storage/exceptions.ts): a wrong match turns hiding off on sites the user did not choose.
 

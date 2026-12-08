@@ -267,5 +267,249 @@
   },
   "optionsChangeShortcuts": {
     "message": "단축키 바꾸기"
+  },
+  "errorStaleRevision": {
+    "message": "그 사이 다른 곳에서 설정이 바뀌었습니다. 바뀐 내용을 다시 확인해 주세요."
+  },
+  "optionsBackupHeading": {
+    "message": "설정 백업"
+  },
+  "optionsExport": {
+    "message": "설정 내보내기"
+  },
+  "optionsExportHelp": {
+    "message": "설정과 예외 사이트 목록을 JSON 파일 하나로 이 PC에 저장합니다. 파일에는 예외 사이트 주소가 들어 있으니 옮기거나 보낼 때 주의하세요."
+  },
+  "optionsImport": {
+    "message": "파일에서 가져오기"
+  },
+  "optionsImportHelp": {
+    "message": "가져오면 지금의 설정과 예외 사이트 목록이 파일 내용으로 모두 바뀝니다. 바뀌는 내용을 먼저 보여 드립니다."
+  },
+  "optionsVersion": {
+    "message": "이미지 베일 $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupExported": {
+    "message": "내보낸 파일: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupExportUnavailable": {
+    "message": "저장된 설정을 읽을 수 없어 내보낼 수 없습니다."
+  },
+  "backupTooLarge": {
+    "message": "파일이 너무 큽니다. 백업 파일은 $MB$MB를 넘지 않습니다.",
+    "placeholders": {
+      "mb": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupReadFailed": {
+    "message": "파일을 읽지 못했습니다. 다시 골라 주세요."
+  },
+  "backupNotJson": {
+    "message": "JSON 형식이 아니거나 내용이 손상된 파일입니다."
+  },
+  "backupNotBackup": {
+    "message": "이미지 베일 백업 파일이 아닙니다."
+  },
+  "backupNewerFormat": {
+    "message": "더 새 버전의 이미지 베일에서 내보낸 파일입니다(형식 $VERSION$). 확장을 업데이트한 뒤 가져오세요.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupMissingSetting": {
+    "message": "파일에 설정 항목 $FIELD$ 값이 없습니다.",
+    "placeholders": {
+      "field": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupInvalidSetting": {
+    "message": "파일의 설정 항목 $FIELD$ 값이 올바르지 않습니다.",
+    "placeholders": {
+      "field": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupInvalidExceptions": {
+    "message": "파일의 exceptions 항목이 목록 형식이 아닙니다."
+  },
+  "backupInvalidEntry": {
+    "message": "예외 사이트 항목 $ENTRY$ — $REASON$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupTooManyExceptions": {
+    "message": "파일의 예외 사이트가 $COUNT$개라 가져올 수 없습니다. 최대 $MAX$개까지 둘 수 있습니다.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "max": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupPreviewHeading": {
+    "message": "가져올 파일"
+  },
+  "backupPreviewExportedAt": {
+    "message": "내보낸 때: $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewVersion": {
+    "message": "내보낸 확장 버전: $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewSettings_one": {
+    "message": "바뀌는 설정 $COUNT$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewSettings_other": {
+    "message": "바뀌는 설정 $COUNT$개",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewNoSettings": {
+    "message": "설정은 그대로입니다."
+  },
+  "backupPreviewChange": {
+    "message": "$NAME$: $FROM$ → $TO$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "from": {
+        "content": "$2"
+      },
+      "to": {
+        "content": "$3"
+      }
+    }
+  },
+  "backupPreviewExceptions": {
+    "message": "예외 사이트: $ADDED$개 추가, $REMOVED$개 빠짐",
+    "placeholders": {
+      "added": {
+        "content": "$1"
+      },
+      "removed": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupPreviewRemovedList": {
+    "message": "빠지는 예외 사이트"
+  },
+  "backupPreviewAddedList": {
+    "message": "더해지는 예외 사이트"
+  },
+  "backupPreviewWarning": {
+    "message": "가져오면 지금의 설정과 예외 사이트 목록이 모두 이 파일의 내용으로 바뀝니다."
+  },
+  "backupPreviewSame": {
+    "message": "파일의 내용이 지금 설정과 같습니다."
+  },
+  "backupConfirm": {
+    "message": "가져와서 바꾸기"
+  },
+  "backupCancel": {
+    "message": "취소"
+  },
+  "backupClose": {
+    "message": "닫기"
+  },
+  "backupImported": {
+    "message": "파일에서 설정을 가져왔습니다."
+  },
+  "backupFieldEnabled": {
+    "message": "전체 가림"
+  },
+  "backupFieldStyle": {
+    "message": "가리는 방식"
+  },
+  "backupFieldBlurPx": {
+    "message": "흐림 강도"
+  },
+  "backupFieldSolidColor": {
+    "message": "채울 색"
+  },
+  "backupFieldBackgroundColor": {
+    "message": "배경색(쓰이지 않음)"
+  },
+  "backupFieldIconExemption": {
+    "message": "작은 아이콘은 가리지 않기"
+  },
+  "backupFieldIconMaxPx": {
+    "message": "작은 아이콘 기준 크기"
+  },
+  "backupFieldPreviewKey": {
+    "message": "미리보기 보조 키"
+  },
+  "backupValueOn": {
+    "message": "켬"
+  },
+  "backupValueOff": {
+    "message": "끔"
+  },
+  "backupValuePx": {
+    "message": "$PX$px",
+    "placeholders": {
+      "px": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupEntry": {
+    "message": "$TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupEntryShortened": {
+    "message": "$TEXT$…",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
   }
 }

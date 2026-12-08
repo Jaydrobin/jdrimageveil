@@ -1,0 +1,24 @@
+{
+  "format": "image-veil-backup",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-08T01:23:45.678Z",
+  "extensionVersion": "0.1.0",
+  "settings": {
+    "enabled": false,
+    "style": "solid",
+    "blurPx": 35,
+    "solidColor": "#336699",
+    "backgroundColor": "#102030",
+    "iconExemption": false,
+    "iconMaxPx": 96,
+    "previewKey": "ctrl"
+  },
+  "exceptions": [
+    "mail.example.com",
+    "*.corp.example.org",
+    "localhost",
+    "192.168.0.10",
+    "[::1]",
+    "xn--bcher-kva.example"
+  ]
+}
