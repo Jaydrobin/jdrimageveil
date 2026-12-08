@@ -51,6 +51,10 @@ let highlighted: string | null = null;
 // A picked file waiting for confirmation; its preview follows every stored change.
 let pending: ParsedBackup | null = null;
 let shownPreview: ImportPreview | null = null;
+// Only the latest pick counts: an earlier file may finish reading after a later one.
+let picks = 0;
+// A second click while the import is written would apply the same preview again and report a conflict.
+let importing = false;
 
 function showBlur(px: number): void {
   blurValue.textContent = msg("optionsBlurValue", formatNumber(px));
@@ -291,7 +295,9 @@ importFile.addEventListener("change", () => {
   showBackupMessage(null);
   pending = null;
   renderPreview();
+  const pick = ++picks;
   void readBackupFile(file).then((result) => {
+    if (pick !== picks) return;
     if (!result.ok) {
       showBackupMessage(backupErrorText(result.error));
       return;
@@ -303,16 +309,19 @@ importFile.addEventListener("change", () => {
 });
 
 byId<HTMLButtonElement>("preview-confirm").addEventListener("click", () => {
-  if (shownPreview === null) return;
-  void applyImport(store, shownPreview).then(
-    () => {
-      pending = null;
-      renderPreview();
-      showBackupMessage(null, msg("backupImported"));
-    },
-    // stale-revision included: the stored change that caused it re-renders the preview when it arrives.
-    (error: unknown) => showBackupMessage(errorText(error)),
-  );
+  if (shownPreview === null || importing) return;
+  importing = true;
+  void applyImport(store, shownPreview)
+    .then(
+      () => {
+        pending = null;
+        renderPreview();
+        showBackupMessage(null, msg("backupImported"));
+      },
+      // stale-revision included: the stored change that caused it re-renders the preview when it arrives.
+      (error: unknown) => showBackupMessage(errorText(error)),
+    )
+    .finally(() => (importing = false));
 });
 for (const id of ["preview-cancel", "preview-close"]) {
   byId<HTMLButtonElement>(id).addEventListener("click", () => {

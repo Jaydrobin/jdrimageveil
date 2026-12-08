@@ -83,15 +83,21 @@ describe("settings backup", () => {
     await tab.goto(server.url("localhost", "/page/inner"));
     await waitOff(tab, false);
     const restore = await openOptions();
-    await pickFile(restore, content);
+    // The button opens the browser's file chooser; the downloaded file itself is picked.
+    const choosing = restore.waitForEvent("filechooser");
+    await restore.locator("#import").click();
+    await (await choosing).setFiles((await download.path())!);
     await restore.locator("#preview").waitFor();
     expect(await listed(restore, "preview-settings")).toBe(3);
     expect(await listed(restore, "preview-added")).toBe(2);
     expect(await restore.locator("#preview-removed-box").isHidden()).toBe(true);
-    await restore.locator("#preview-confirm").click();
+    // A double click must import once and report success, not a conflict with its own first write.
+    await restore.locator("#preview-confirm").dblclick();
 
     await waitOff(tab, true);
     await restore.locator("#backup-status").waitFor();
+    expect(await restore.locator("#backup-error").isHidden()).toBe(true);
+    expect((await stored())!.revision).toBe(1);
     expect(await restore.locator("#preview").isHidden()).toBe(true);
     const after = (await stored())!;
     expect(after.settings).toEqual({ ...DEFAULT_SETTINGS, style: "blur", blurPx: 33, iconMaxPx: 64 });
