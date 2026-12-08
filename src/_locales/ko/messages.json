@@ -495,5 +495,21 @@
         "content": "$1"
       }
     }
+  },
+  "backupEntry": {
+    "message": "$TEXT$",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupEntryShortened": {
+    "message": "$TEXT$…",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
   }
 }

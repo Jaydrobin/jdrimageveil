@@ -85,7 +85,7 @@ Record each result as pass, fail (with what you saw) or not checked, per operati
 | 8.2 | Open the file in a text editor | Readable JSON with the format version, every setting and the exception list |
 | 8.3 | In a second profile or on another PC with the extension installed, press "Import from a file" and pick the file | A preview lists the settings and exception sites that would change; nothing changes yet |
 | 8.4 | Press "Import and replace" | Settings and exceptions equal the exported ones; open tabs follow at once |
-| 8.5 | Import a damaged copy (delete a line in the editor) | A message names the problem; settings stay as they were |
+| 8.5 | Import a damaged copy: delete the `"blurPx"` line in the editor | A message names `blurPx` as missing; settings stay as they were |
 | 8.6 | Pick a file, then change a setting in the popup before confirming | The preview updates to include the change before you confirm |
 
 ## 9. Install and update
@@ -93,7 +93,7 @@ Record each result as pass, fail (with what you saw) or not checked, per operati
 | # | Steps | Expected |
 |---|---|---|
 | 9.1 | Install following README.md, on Windows and on macOS | The extension loads without errors on `chrome://extensions`; its icon shows in the toolbar |
-| 9.2 | Change settings, rebuild (or unzip the new version into the same folder), press reload | Settings are kept; the options page shows the new version |
+| 9.2 | Change settings, rebuild (or replace the folder's files with the new version's, as README.md says), press reload | Settings are kept; the options page shows the new version |
 | 9.3 | Look at the popup and the options page in Korean and in English Chrome | All text is in the browser's language; nothing is cut off or overlapping |
 
 ## 10. Work tools keep working

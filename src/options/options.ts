@@ -1,5 +1,5 @@
 import { TOGGLE_HIDING, TOGGLE_TAB_PAUSE } from "../background/commands";
-import { backupFileName, backupText, type ParsedBackup } from "../storage/backup";
+import { backupFileName, backupText, type BackupParseResult, type ParsedBackup } from "../storage/backup";
 import { DEFAULT_SETTINGS, type HidingStyle, type PreviewKey, type Settings, type Snapshot } from "../storage/schema";
 import { defaultStore, StorageError } from "../storage/store";
 import { errorText } from "../ui/errors";
@@ -67,7 +67,11 @@ function render(): void {
   for (const control of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input, select, button")) {
     control.disabled = locked;
   }
-  if (locked) showError(new StorageError("newer-schema"));
+  if (locked) {
+    showError(new StorageError("newer-schema"));
+    // Nothing can be imported over a newer build's data, and the diff against defaults would mislead.
+    pending = null;
+  }
 
   enabled.checked = settings.enabled;
   for (const radio of styles) radio.checked = radio.value === settings.style;
@@ -162,7 +166,7 @@ function fillEntries(id: string, entries: string[]): void {
 }
 
 function backupMessageText(message: BackupMessage): string {
-  return "nested" in message ? msg(message.nested, message.entry, text(message.inner)) : text(message);
+  return "nested" in message ? msg(message.nested, text(message.entry), text(message.inner)) : text(message);
 }
 
 function showBackupMessage(message: BackupMessage | null, status: string | null = null): void {
@@ -269,7 +273,7 @@ exportButton.addEventListener("click", () => {
       const now = new Date();
       const content = backupText(current, { exportedAt: now, extensionVersion });
       if (content === null) {
-        showBackupMessage({ key: "backupExportUnavailable", args: [] });
+        showBackupMessage(current.status === "newer" ? errorText(new StorageError("newer-schema")) : { key: "backupExportUnavailable", args: [] });
         return;
       }
       const name = backupFileName(now);
@@ -296,25 +300,29 @@ importFile.addEventListener("change", () => {
   pending = null;
   renderPreview();
   const pick = ++picks;
-  void readBackupFile(file).then((result) => {
-    if (pick !== picks) return;
-    if (!result.ok) {
-      showBackupMessage(backupErrorText(result.error));
-      return;
-    }
-    pending = result.backup;
-    renderPreview();
-    preview.scrollIntoView({ block: "nearest" });
-  });
+  void readBackupFile(file)
+    .catch((): BackupParseResult => ({ ok: false, error: { reason: "read-failed" } }))
+    .then((result) => {
+      if (pick !== picks) return;
+      if (!result.ok) {
+        showBackupMessage(backupErrorText(result.error));
+        return;
+      }
+      pending = result.backup;
+      renderPreview();
+      preview.scrollIntoView({ block: "nearest" });
+    });
 });
 
 byId<HTMLButtonElement>("preview-confirm").addEventListener("click", () => {
   if (shownPreview === null || importing) return;
   importing = true;
+  const applied = shownPreview.backup;
   void applyImport(store, shownPreview)
     .then(
       () => {
-        pending = null;
+        // A file picked while this one was written keeps its own preview.
+        if (pending === applied) pending = null;
         renderPreview();
         showBackupMessage(null, msg("backupImported"));
       },

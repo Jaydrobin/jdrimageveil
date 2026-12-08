@@ -117,7 +117,7 @@ Refusing the whole file, unlike the field-by-field repair of stored data, is del
 
 Imports replace everything: the stored settings and the exception list become those of the file. Tab pauses (chrome.storage.session, D-042) are not touched.
 
-If the stored data was `unreadable`, `replace` keeps the raw value under `imageVeil.unreadable` as any first write does (task 1). While it is `newer`, every control of the page is disabled, the backup buttons included, as today.
+If the stored data was `unreadable`, `replace` keeps the raw value under `imageVeil.unreadable` as any first write does (task 1). While it is `newer`, every control of the page is disabled, the backup buttons included, as today, and an open preview closes: nothing can be imported, and a diff against the defaults shown then would mislead.
 
 ## Options page
 
@@ -147,7 +147,7 @@ A new last section, "설정 백업" / "Settings backup":
 
 - Version 0.1.0 in src/manifest.json, package.json and package-lock.json. A fast test checks that the manifest and package.json versions are equal.
 - No manifest `key`: the ID stays tied to the folder (Platform facts). Updating in the same folder keeps settings; moving the folder starts empty, and the README says to export first.
-- Distribution to colleagues: the author builds and zips dist/ by hand (`image-veil-0.1.0.zip`); a colleague unzips it to a folder kept for good and loads that folder. Updating replaces that folder's contents and presses reload.
+- Distribution to colleagues: the author builds and zips dist/ by hand (`image-veil-0.1.0.zip`); a colleague moves the unzipped folder that holds `manifest.json` to a place kept for good and loads it. Updating replaces that folder's files with the new version's and presses reload, so the path, and with it the ID, never changes.
 - `.gitignore` gains `image-veil-backup*.json` (exported backups, suffixed copies included) and `image-veil-*.zip` (zipped builds).
 
 ### README.md
@@ -171,7 +171,7 @@ At the repository root, for the author and colleagues, in English with its Korea
 
 ## Files
 
-- New: `src/storage/backup.ts` (format constants, `backupText`, `backupFileName`, `parseBackup`, `FORMAT_MIGRATIONS`) and its test; `tests/fixtures/backup/format-v1.json`; `src/options/backup.ts` and its test; `tests/browser/backup.test.ts`; `README.md` and `docs/release-checklist.md` with their translations `docs/ko/README.ko.md` and `docs/ko/release-checklist.ko.md`; `tools/repro/check-page.mjs`; `src/shared/version.test.ts`.
+- New: `src/storage/backup.ts` (format constants, `backupText`, `backupFileName`, `parseBackup`, `FORMAT_MIGRATIONS`) and its test; `tests/fixtures/backup/format-v1.json`; `src/options/backup.ts` and its test; `tests/browser/backup.test.ts`; `README.md` and `docs/release-checklist.md` with their translations `docs/ko/README.ko.md` and `docs/ko/release-checklist.ko.md`; `tools/repro/check-page.mjs`; `src/shared/version.test.ts`; `src/ui/html.test.ts` (unique ids and existing references in extension pages).
 - Changed: `src/options/options.html`, `options.css`, `options.ts`; `src/_locales/{ko,en}/messages.json`; `src/ui/errors.ts` and its test; `src/manifest.json`, `package.json`, `package-lock.json` (version only); `.gitignore`; `tools/check_translations.py` (the two new pairs); `package.json` (`check-page` script); `tests/browser/node.mjs` (reading a downloaded file); AGENTS.md section 7 and the section 10 checklist (translations now cover the README and the checklist) and section 11 (the file format now lives in src/storage/backup.ts), with the Korean translation; `docs/decisions.md`; `docs/roadmap.md` (row 6 done).
 - Not changed: `src/storage/schema.ts` and `store.ts` (the import uses `replace` as it is), the manifest's permissions and every other section 11 field.
 

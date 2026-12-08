@@ -167,6 +167,12 @@ describe("parseBackup", () => {
     expect(refusal(file({ exceptions: ["example.com", entry] }))).toEqual({ reason: "invalid-entry", entry, cause });
   });
 
+  it("refuses a deeply nested entry without overflowing the stack", () => {
+    const deep = `${"[".repeat(200_000)}${"]".repeat(200_000)}`;
+    const text = file().replace('"exceptions":["example.com"]', `"exceptions":[${deep}]`);
+    expect(refusal(text)).toEqual({ reason: "invalid-entry", entry: "[]", cause: "invalid" });
+  });
+
   it("refuses an entry that is not text", () => {
     expect(refusal(file({ exceptions: [42] }))).toEqual({ reason: "invalid-entry", entry: "42", cause: "invalid" });
     expect(refusal(file({ exceptions: [null] }))).toEqual({ reason: "invalid-entry", entry: "null", cause: "invalid" });

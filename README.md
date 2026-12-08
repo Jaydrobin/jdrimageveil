@@ -27,9 +27,9 @@ For anyone with access to this repository and Node.js (^22.12, ^24 or >=26).
 
 For colleagues who got a file such as `image-veil-0.1.0.zip` from the author.
 
-1. Unzip it into a folder that will stay where it is, for example `Documents\ImageVeil` on Windows or `~/Documents/ImageVeil` on macOS.
+1. Unzip it, find the folder that holds `manifest.json`, and move that folder to a place where it will stay, renamed for example to `Documents\ImageVeil` on Windows or `~/Documents/ImageVeil` on macOS.
 2. Open `chrome://extensions` and turn on "Developer mode".
-3. Click "Load unpacked" and choose the unzipped folder that holds `manifest.json`.
+3. Click "Load unpacked" and choose that folder (the one that holds `manifest.json`).
 4. Pin Image Veil from the puzzle-piece menu of the toolbar.
 
 Chrome knows the extension by the folder it was loaded from: loading it from another folder later makes a new extension with empty settings. Keep the folder where it is.
@@ -47,7 +47,7 @@ Chrome knows the extension by the folder it was loaded from: loading it from ano
 Settings stay as long as the extension keeps its folder. Export a backup first anyway (next section).
 
 - From the repository: run `git pull`, `npm ci` and `npm run build`, then click the reload arrow on the Image Veil card in `chrome://extensions`.
-- From a zip: delete the contents of the folder you installed from, unzip the new version into that same folder, then click the reload arrow.
+- From a zip: unzip the new version anywhere, delete everything inside the folder Chrome loads (the one with `manifest.json`), copy into it everything from the new version's folder that holds `manifest.json`, then click the reload arrow. The folder itself stays where it is, with the same name.
 - Do not load a second folder next to the first: both copies would run, and the new one starts with empty settings.
 - Pages opened before the update keep the old version until you reload them.
 

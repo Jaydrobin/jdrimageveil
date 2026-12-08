@@ -77,11 +77,18 @@ function readSettings(value: unknown): Settings | BackupError {
   return settings;
 }
 
+// Not JSON.stringify: it recurses, and a deeply nested value in a small file overflows the stack.
+function describeValue(value: unknown): string {
+  if (Array.isArray(value)) return "[]";
+  if (typeof value === "object" && value !== null) return "{}";
+  return String(value);
+}
+
 function readExceptions(value: unknown): string[] | BackupError {
   if (!Array.isArray(value)) return { reason: "invalid-exceptions" };
   const kept = new Set<string>();
   for (const entry of value) {
-    if (typeof entry !== "string") return { reason: "invalid-entry", entry: JSON.stringify(entry) ?? String(entry), cause: "invalid" };
+    if (typeof entry !== "string") return { reason: "invalid-entry", entry: describeValue(entry), cause: "invalid" };
     const result = normalizeExceptionInput(entry);
     if (!result.ok) return { reason: "invalid-entry", entry, cause: result.reason };
     kept.add(result.entry);

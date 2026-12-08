@@ -121,6 +121,7 @@ describe("settings backup", () => {
       [JSON.stringify({ format: "image-veil-backup", formatVersion: 1, settings, exceptions: [] }), "iconMaxPx"],
       [JSON.stringify({ format: "image-veil-backup", formatVersion: 1, settings: DEFAULT_SETTINGS, exceptions: ["*.com"] }), "*.com"],
       ["x".repeat(1_048_577), null],
+      [JSON.stringify({ format: "image-veil-backup", formatVersion: 1, settings: DEFAULT_SETTINGS, exceptions: ["placeholder"] }).replace('"placeholder"', `${"[".repeat(200_000)}${"]".repeat(200_000)}`), "[]"],
     ] as const) {
       await options.evaluate(() => ((document.getElementById("backup-error") as HTMLElement).hidden = true));
       await pickFile(options, content);
@@ -129,6 +130,17 @@ describe("settings backup", () => {
       expect(await options.locator("#preview").isHidden()).toBe(true);
     }
     expect(JSON.stringify(await stored())).toBe(before);
+  });
+
+  it("closes an open preview when a newer version's data arrives", async () => {
+    await browser.writeSettings({}, []);
+    const options = await openOptions();
+    await pickFile(options, JSON.stringify({ format: "image-veil-backup", formatVersion: 1, settings: { ...DEFAULT_SETTINGS, style: "blur" }, exceptions: [] }));
+    await options.locator("#preview").waitFor();
+    const current = (await stored())!;
+    await browser.writeRaw({ ...toStored(current.revision + 1, current.settings, []), schemaVersion: 99 });
+    await options.waitForFunction(() => (document.getElementById("export") as HTMLButtonElement).disabled);
+    expect(await options.locator("#preview").isHidden()).toBe(true);
   });
 
   it("follows a change made in the popup while the preview is open, and refuses a click that crosses a write", async () => {

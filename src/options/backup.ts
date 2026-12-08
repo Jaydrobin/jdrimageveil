@@ -57,14 +57,17 @@ export function applyImport(store: Store, preview: ImportPreview): Promise<Snaps
 }
 
 const MIB = 1_048_576;
-// A pasted entry can be as long as the file; the message shows its start.
+// A pasted entry can be as long as the file; the message shows its start, cut between characters.
 const ENTRY_SHOWN = 80;
 
-function shorten(entry: string): string {
-  return entry.length > ENTRY_SHOWN ? `${entry.slice(0, ENTRY_SHOWN)}…` : entry;
-}
+export type BackupMessage = Text | { nested: MessageKey; inner: Text; entry: Text };
 
-export type BackupMessage = Text | { nested: MessageKey; inner: Text; entry: string };
+function entryText(entry: string): Text {
+  const characters = Array.from(entry);
+  return characters.length > ENTRY_SHOWN
+    ? { key: "backupEntryShortened", args: [characters.slice(0, ENTRY_SHOWN).join("")] }
+    : { key: "backupEntry", args: [entry] };
+}
 
 export function backupErrorText(error: BackupError): BackupMessage {
   switch (error.reason) {
@@ -85,7 +88,7 @@ export function backupErrorText(error: BackupError): BackupMessage {
     case "invalid-exceptions":
       return { key: "backupInvalidExceptions", args: [] };
     case "invalid-entry":
-      return { nested: "backupInvalidEntry", inner: inputErrorText(error.cause), entry: shorten(error.entry) };
+      return { nested: "backupInvalidEntry", inner: inputErrorText(error.cause), entry: entryText(error.entry) };
     case "too-many-exceptions":
       return { key: "backupTooManyExceptions", args: [error.count, MAX_EXCEPTIONS] };
   }

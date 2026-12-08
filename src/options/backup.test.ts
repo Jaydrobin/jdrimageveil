@@ -54,26 +54,27 @@ describe("readBackupFile", () => {
   });
 });
 
-describe("a refused file changes nothing", () => {
+describe("refused files", () => {
   const settingsWithout = (key: string) => {
     const settings: Record<string, unknown> = { ...formatV1.settings };
     delete settings[key];
     return settings;
   };
-  it.each([
-    ["corrupt JSON", validFile.slice(0, validFile.length / 2)],
-    ["a missing setting", JSON.stringify({ ...formatV1, settings: settingsWithout("iconMaxPx") })],
-    ["an unknown version", JSON.stringify({ ...formatV1, formatVersion: "one" })],
-    ["a newer version", JSON.stringify({ ...formatV1, formatVersion: BACKUP_FORMAT_VERSION + 1 })],
-    ["a bad entry", JSON.stringify({ ...formatV1, exceptions: ["*.com"] })],
-    ["too many entries", JSON.stringify({ ...formatV1, exceptions: Array.from({ length: MAX_EXCEPTIONS + 1 }, (_, i) => `h${i}.example.com`) })],
-  ])("%s leaves the stored value and revision as they were", async (_name, content) => {
-    const { area } = setup();
-    const before = JSON.stringify(area.peek(STORAGE_KEY));
-    const result = await readBackupFile(picked(content));
-    expect(result.ok).toBe(false);
-    expect(JSON.stringify(area.peek(STORAGE_KEY))).toBe(before);
-    expect(area.setCalls).toBe(0);
+  // Nothing is written for these because the page offers no import without a preview; the slow
+  // test (tests/browser/backup.test.ts) checks the stored value stays byte-for-byte the same.
+  it.each<[string, string, BackupError]>([
+    ["corrupt JSON", validFile.slice(0, validFile.length / 2), { reason: "not-json" }],
+    ["a missing setting", JSON.stringify({ ...formatV1, settings: settingsWithout("iconMaxPx") }), { reason: "missing-setting", field: "iconMaxPx" }],
+    ["an unknown version", JSON.stringify({ ...formatV1, formatVersion: "one" }), { reason: "not-backup" }],
+    ["a newer version", JSON.stringify({ ...formatV1, formatVersion: BACKUP_FORMAT_VERSION + 1 }), { reason: "newer-format", formatVersion: BACKUP_FORMAT_VERSION + 1 }],
+    ["a bad entry", JSON.stringify({ ...formatV1, exceptions: ["*.com"] }), { reason: "invalid-entry", entry: "*.com", cause: "wildcard-too-broad" }],
+    [
+      "too many entries",
+      JSON.stringify({ ...formatV1, exceptions: Array.from({ length: MAX_EXCEPTIONS + 1 }, (_, i) => `h${i}.example.com`) }),
+      { reason: "too-many-exceptions", count: MAX_EXCEPTIONS + 1 },
+    ],
+  ])("%s is refused with its reason", async (_name, content, error) => {
+    expect(await readBackupFile(picked(content))).toEqual({ ok: false, error });
   });
 });
 
@@ -166,15 +167,20 @@ describe("texts", () => {
     [{ reason: "missing-setting", field: "blurPx" }, { key: "backupMissingSetting", args: ["blurPx"] }],
     [{ reason: "invalid-setting", field: "style" }, { key: "backupInvalidSetting", args: ["style"] }],
     [{ reason: "invalid-exceptions" }, { key: "backupInvalidExceptions", args: [] }],
-    [{ reason: "invalid-entry", entry: "*.com", cause: "wildcard-too-broad" }, { nested: "backupInvalidEntry", entry: "*.com", inner: { key: "inputWildcardTooBroad", args: [] } }],
+    [
+      { reason: "invalid-entry", entry: "*.com", cause: "wildcard-too-broad" },
+      { nested: "backupInvalidEntry", entry: { key: "backupEntry", args: ["*.com"] }, inner: { key: "inputWildcardTooBroad", args: [] } },
+    ],
     [{ reason: "too-many-exceptions", count: 1001 }, { key: "backupTooManyExceptions", args: [1001, MAX_EXCEPTIONS] }],
   ])("maps %j", (error, expected) => {
     expect(backupErrorText(error)).toEqual(expected);
   });
 
-  it("shows the start of a long entry", () => {
-    const text = backupErrorText({ reason: "invalid-entry", entry: "x".repeat(500), cause: "invalid" });
-    expect("nested" in text && text.entry).toBe(`${"x".repeat(80)}…`);
+  it("shows the start of a long entry without splitting a character", () => {
+    const long = backupErrorText({ reason: "invalid-entry", entry: "x".repeat(500), cause: "invalid" });
+    expect("nested" in long && long.entry).toEqual({ key: "backupEntryShortened", args: ["x".repeat(80)] });
+    const emoji = backupErrorText({ reason: "invalid-entry", entry: "😀".repeat(81), cause: "invalid" });
+    expect("nested" in emoji && emoji.entry).toEqual({ key: "backupEntryShortened", args: ["😀".repeat(80)] });
   });
 
   it("shows values as the controls do", () => {
