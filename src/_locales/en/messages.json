@@ -264,5 +264,233 @@
   },
   "optionsChangeShortcuts": {
     "message": "Change shortcuts"
+  },
+  "errorStaleRevision": {
+    "message": "The settings were changed elsewhere in the meantime. Check the changes again."
+  },
+  "optionsBackupHeading": {
+    "message": "Settings backup"
+  },
+  "optionsExport": {
+    "message": "Export settings"
+  },
+  "optionsExportHelp": {
+    "message": "Saves the settings and the exception-site list on this PC as one JSON file. The file holds the addresses of your exception sites, so take care when you move or send it."
+  },
+  "optionsImport": {
+    "message": "Import from a file"
+  },
+  "optionsImportHelp": {
+    "message": "Importing replaces all current settings and the whole exception-site list with the file's. You see what changes first."
+  },
+  "optionsVersion": {
+    "message": "Image Veil $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupExported": {
+    "message": "Exported file: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupExportUnavailable": {
+    "message": "The stored settings cannot be read, so they cannot be exported."
+  },
+  "backupTooLarge": {
+    "message": "The file is too large. A backup file is at most $MB$ MB.",
+    "placeholders": {
+      "mb": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupReadFailed": {
+    "message": "The file could not be read. Choose it again."
+  },
+  "backupNotJson": {
+    "message": "The file is not JSON, or its content is damaged."
+  },
+  "backupNotBackup": {
+    "message": "This is not an Image Veil backup file."
+  },
+  "backupNewerFormat": {
+    "message": "The file was exported by a newer Image Veil (format $VERSION$). Update the extension, then import it.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupMissingSetting": {
+    "message": "The file has no value for the setting $FIELD$.",
+    "placeholders": {
+      "field": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupInvalidSetting": {
+    "message": "The value of the setting $FIELD$ in the file is not valid.",
+    "placeholders": {
+      "field": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupInvalidExceptions": {
+    "message": "The exceptions field in the file is not a list."
+  },
+  "backupInvalidEntry": {
+    "message": "Exception-site entry $ENTRY$: $REASON$",
+    "placeholders": {
+      "entry": {
+        "content": "$1"
+      },
+      "reason": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupTooManyExceptions": {
+    "message": "The file has $COUNT$ exception sites and cannot be imported. You can keep at most $MAX$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "max": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupPreviewHeading": {
+    "message": "File to import"
+  },
+  "backupPreviewExportedAt": {
+    "message": "Exported: $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewVersion": {
+    "message": "Exported by version: $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewSettings_one": {
+    "message": "$COUNT$ setting changes",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewSettings_other": {
+    "message": "$COUNT$ settings change",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "backupPreviewNoSettings": {
+    "message": "The settings stay as they are."
+  },
+  "backupPreviewChange": {
+    "message": "$NAME$: $FROM$ → $TO$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "from": {
+        "content": "$2"
+      },
+      "to": {
+        "content": "$3"
+      }
+    }
+  },
+  "backupPreviewExceptions": {
+    "message": "Exception sites: $ADDED$ added, $REMOVED$ removed",
+    "placeholders": {
+      "added": {
+        "content": "$1"
+      },
+      "removed": {
+        "content": "$2"
+      }
+    }
+  },
+  "backupPreviewRemovedList": {
+    "message": "Exception sites removed"
+  },
+  "backupPreviewAddedList": {
+    "message": "Exception sites added"
+  },
+  "backupPreviewWarning": {
+    "message": "Importing replaces all current settings and the whole exception-site list with this file's."
+  },
+  "backupPreviewSame": {
+    "message": "The file matches the current settings."
+  },
+  "backupConfirm": {
+    "message": "Import and replace"
+  },
+  "backupCancel": {
+    "message": "Cancel"
+  },
+  "backupClose": {
+    "message": "Close"
+  },
+  "backupImported": {
+    "message": "The settings were imported from the file."
+  },
+  "backupFieldEnabled": {
+    "message": "Hiding on all sites"
+  },
+  "backupFieldStyle": {
+    "message": "Hiding style"
+  },
+  "backupFieldBlurPx": {
+    "message": "Blur strength"
+  },
+  "backupFieldSolidColor": {
+    "message": "Fill color"
+  },
+  "backupFieldBackgroundColor": {
+    "message": "Background color (unused)"
+  },
+  "backupFieldIconExemption": {
+    "message": "Leave small icons shown"
+  },
+  "backupFieldIconMaxPx": {
+    "message": "Small-icon size limit"
+  },
+  "backupFieldPreviewKey": {
+    "message": "Preview key"
+  },
+  "backupValueOn": {
+    "message": "On"
+  },
+  "backupValueOff": {
+    "message": "Off"
+  },
+  "backupValuePx": {
+    "message": "$PX$ px",
+    "placeholders": {
+      "px": {
+        "content": "$1"
+      }
+    }
   }
 }

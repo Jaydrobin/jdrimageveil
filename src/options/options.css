@@ -137,6 +137,48 @@ kbd {
   border-radius: 4px;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.preview ul {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.preview ul.entries {
+  max-block-size: 12em;
+  overflow-y: auto;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.warning {
+  font-weight: 600;
+}
+
+footer {
+  max-inline-size: 640px;
+  margin-inline: auto;
+  padding-block-end: 24px;
+  padding-inline: 20px;
+}
+
 .visually-hidden {
   position: absolute;
   inline-size: 1px;

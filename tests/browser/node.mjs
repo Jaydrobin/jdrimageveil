@@ -1,7 +1,7 @@
 // Node-only helpers for the slow tests, kept in plain JavaScript so the typecheck needs no Node
 // type definitions; node.d.mts declares what the TypeScript tests use.
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,10 @@ export function env(name) {
 export async function saveShot(dir, name, png) {
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, `${name}.png`), png);
+}
+
+export function readTextFile(path) {
+  return readFile(path, "utf8");
 }
 
 export function toBase64(bytes) {
